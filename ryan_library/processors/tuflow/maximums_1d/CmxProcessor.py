@@ -1,22 +1,26 @@
 # ryan_library/processors/tuflow/cmx_processor.py
 
+from __future__ import annotations
+
 import pandas as pd
 from loguru import logger
-from .base_processor import BaseProcessor
+
+from ..base_processor import ProcessorStatus
+from ..max_data_processor import MaxDataProcessor
 
 
-class CmxProcessor(BaseProcessor):
+class CmxProcessor(MaxDataProcessor):
     """Processor for '_1d_Cmx.csv' files."""
 
     def process(self) -> None:
         """Process the '_1d_Cmx.csv' file and save to the class df variable."""
-        logger.info(f"Starting processing of CMX file: {self.file_path}")
+        logger.info(f"Starting processing of CMX file: {self.log_path}")
 
         try:
-            status = self.read_maximums_csv()
+            status: ProcessorStatus = self.read_maximums_csv()
 
-            if status != 0:
-                logger.error(f"Processing aborted for file: {self.file_path} due to previous errors.")
+            if status != ProcessorStatus.SUCCESS:
+                logger.error(f"Processing aborted for file: {self.log_path} due to previous errors.")
                 self.df = pd.DataFrame()
                 return
 
@@ -37,12 +41,12 @@ class CmxProcessor(BaseProcessor):
                 return
 
             self.processed = True
-            logger.info(f"Completed processing of CMX file: {self.file_path}")
+            logger.info(f"Completed processing of CMX file: {self.log_path}")
 
             return None
 
         except Exception as e:
-            logger.error(f"Failed to process CMX file {self.file_path}: {e}")
+            logger.error(f"Failed to process CMX file {self.log_path}: {e}")
             self.df = pd.DataFrame()
             return
 
@@ -55,7 +59,7 @@ class CmxProcessor(BaseProcessor):
         missing_columns = [col for col in required_columns if col not in self.df.columns]
 
         if missing_columns:
-            logger.error(f"Missing required columns for reshaping in file {self.file_path}: {missing_columns}")
+            logger.error(f"Missing required columns for reshaping in file {self.log_path}: {missing_columns}")
             self.df = pd.DataFrame()
             return
 
@@ -63,12 +67,12 @@ class CmxProcessor(BaseProcessor):
             # Create QMax DataFrame
             q_df = self.df[["Chan ID", "Time Qmax", "Qmax"]].copy()
             q_df.rename(columns={"Time Qmax": "Time", "Qmax": "Q"}, inplace=True)
-            q_df["V"] = pd.NA  # Add V column with NA
+            q_df["V"] = pd.Series([None] * len(q_df), dtype="float64")  # Add V column with NA
 
             # Create VMax DataFrame
             v_df = self.df[["Chan ID", "Time Vmax", "Vmax"]].copy()
             v_df.rename(columns={"Time Vmax": "Time", "Vmax": "V"}, inplace=True)
-            v_df["Q"] = pd.NA  # Add Q column with NA
+            v_df["Q"] = pd.Series([None] * len(v_df), dtype="float64")  # Add Q column with NA
 
             # Concatenate QMax and VMax DataFrames
             cleaned_df = pd.concat([q_df, v_df], ignore_index=True)
@@ -77,17 +81,26 @@ class CmxProcessor(BaseProcessor):
             self.df = cleaned_df
 
         except KeyError as e:
-            logger.error(f"Missing expected columns during reshaping for file {self.file_path}: {e}")
+            logger.error(f"Missing expected columns during reshaping for file {self.log_path}: {e}")
             self.df = pd.DataFrame()
 
     def _handle_malformed_data(self) -> None:
         """Detect and handle any malformed data entries in the DataFrame."""
         logger.debug("Checking for malformed data entries.")
 
-        malformed_mask = self.df[["Chan ID", "Time", "Q", "V"]].isnull().all(axis=1)
-        if malformed_mask.any():
-            malformed_entries = self.df.loc[malformed_mask, "Chan ID"].unique()
-            logger.warning(f"Malformed entries detected in file {self.file_path}: {malformed_entries}")
-            # Remove malformed entries
-            self.df = self.df[~malformed_mask]
+        cols_to_check = ["Chan ID", "Time", "Q", "V"]
+        # Ensure columns exist to avoid KeyError
+        if not all(col in self.df.columns for col in cols_to_check):
+            return
+
+        initial_count = len(self.df)
+        # Identify malformed rows for logging (optional, but good for debugging)
+        # We use a safer approach to find them if needed, or just log the count
+        
+        # Drop rows where all specified columns are NaN
+        self.df.dropna(subset=cols_to_check, how="all", inplace=True)
+        
+        dropped_count = initial_count - len(self.df)
+        if dropped_count > 0:
+            logger.warning(f"Removed {dropped_count} malformed entries (all relevant columns NaN) in file {self.log_path}")
             logger.debug(f"DataFrame after removing malformed entries:\n{self.df.head()}")
