@@ -380,7 +380,8 @@ def _needs_independent_mask(dataset: _RasterDataset) -> bool:
     if not flags:
         return True
     band_flags = set(flags[0])
-    return band_flags not in ({MaskFlags.all_valid}, {MaskFlags.nodata})
+    # GDAL can mask values close to a floating sentinel even when exact equality fails.
+    return band_flags != {MaskFlags.all_valid}
 
 
 def _read_values_and_validity(

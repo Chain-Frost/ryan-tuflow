@@ -355,7 +355,7 @@ def test_cache_units_and_mask_read_elision_preserve_independent_masks(
 
     assert observations.cache_bytes
     assert set(observations.cache_bytes) == {8 * 1024 * 1024}
-    assert observations.masks == [explicit]
+    assert observations.masks == [sentinel, explicit]
     np.testing.assert_array_equal(_read_raster(output), [[3.0, 7.0, 7.0]])
     np.testing.assert_array_equal(_read_raster(_source_path(output)), [[2, 3, 2]])
     assert (timings.width, timings.height, timings.input_count) == (3, 1, 3)
@@ -625,3 +625,19 @@ def test_other_raster_operations_apply_cache_bytes(
 
     assert observations.cache_bytes
     assert set(observations.cache_bytes) == {8 * 1024 * 1024}
+
+
+def test_near_sentinel_respects_gdal_validity_for_max_and_mean(tmp_path: Path) -> None:
+    ordinary, sentinel = tmp_path / "ordinary.tif", tmp_path / "sentinel.tif"
+    near = float(np.nextafter(np.float32(9999.0), np.float32(0.0)))
+    _write_raster(ordinary, np.asarray([[2.0, 2.0]]))
+    _write_raster(sentinel, np.asarray([[near, 6.0]]), nodata=9999.0)
+    # Use this runtime's generated mask as the authority across GDAL versions.
+    with rasterio.open(sentinel) as source:
+        valid = bool(source.read_masks(1)[0, 0])
+    inputs = [str(ordinary), str(sentinel)]
+    maximum, mean = tmp_path / "max.tif", tmp_path / "mean.tif"
+    operations.compute_max(inputs, str(maximum))
+    operations.compute_stat("mean", inputs, str(mean), nodata_policy="exclude", mean_value_method="asc_to_asc")
+    np.testing.assert_array_equal(_read_raster(maximum), [[near if valid else 2.0, 6.0]])
+    np.testing.assert_array_equal(_read_raster(mean), [[(2.0 + near) / 2 if valid else 2.0, 4.0]])
