@@ -71,13 +71,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # Use the reviewed Core revision until the first release.
-      - uses: actions/checkout@v6
-        with:
-          repository: Chain-Frost/ryan-core
-          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
-          path: .bootstrap/core
-          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -86,7 +79,7 @@ jobs:
           name: ryan-tuflow-${{ github.sha }}
           path: ./dist
       - run: |
-          python -m pip install ./.bootstrap/core dist/*.whl
+          python -m pip install dist/*.whl
           python -m pip check
           python -I ci/smoke.py
   verify:
@@ -105,13 +98,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # Use the reviewed Core revision until the first release.
-      - uses: actions/checkout@v6
-        with:
-          repository: Chain-Frost/ryan-core
-          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
-          path: .bootstrap/core
-          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
@@ -127,12 +113,6 @@ jobs:
         with:
           name: ryan-tuflow-${{ github.sha }}
           path: ./dist
-      - uses: actions/checkout@v6
-        with:
-          repository: Chain-Frost/ryan-spatial
-          ref: ab02a74664c654e30b21363dcd7b481384f8acad
-          path: .bootstrap/spatial
-          persist-credentials: false
       - name: Install GDAL for Windows
         if: runner.os == 'Windows'
         working-directory: .support
@@ -152,7 +132,7 @@ jobs:
       - name: Check the installed distribution
         run: |
           wheels=(dist/*.whl)
-          python -m pip install ./.bootstrap/core ./.bootstrap/spatial "${wheels[0]}[full]" pytest psutil
+          python -m pip install "${wheels[0]}[full]" pytest psutil
           python -m pip check
           python -I ci/smoke.py
       - name: Verify provider after resolution
@@ -167,13 +147,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # Use the reviewed Core revision until the first release.
-      - uses: actions/checkout@v6
-        with:
-          repository: Chain-Frost/ryan-core
-          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
-          path: .bootstrap/core
-          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -186,12 +159,6 @@ jobs:
           sparse-checkout: |
             repo-scripts
             typings
-      - uses: actions/checkout@v6
-        with:
-          repository: Chain-Frost/ryan-spatial
-          ref: ab02a74664c654e30b21363dcd7b481384f8acad
-          path: .bootstrap/spatial
-          persist-credentials: false
       - name: Set up typing dependencies
         working-directory: .support
         run: |
@@ -200,7 +167,7 @@ jobs:
           python repo-scripts/vendor_pytuflow_wheel.py
           python -m pip install -c repo-scripts/ci-typing-constraints.txt -r repo-scripts/pytuflow-requirement.txt
       - run: |
-          python -m pip install -c "$GITHUB_WORKSPACE/.support/repo-scripts/ci-typing-constraints.txt" ./.bootstrap/core ./.bootstrap/spatial ".[full]"
+          python -m pip install -c "$GITHUB_WORKSPACE/.support/repo-scripts/ci-typing-constraints.txt" ".[full]"
           cp -r "$GITHUB_WORKSPACE/.support/typings" typings
           pyright --project ci/pyrightconfig.json
   hosted:
