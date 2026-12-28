@@ -76,6 +76,9 @@ def _semantics_digest() -> str:
 
     for shared in (dataframe_helpers, engineering_units):
         digest.update(shared.__name__.encode("utf-8"))
+        if shared.__file__ is None:
+            msg = f"Missing installed source for {shared.__name__}"
+            raise RuntimeError(msg)
         digest.update(hashlib.sha256(Path(shared.__file__).read_bytes()).digest())
     for file in sorted(set(files)):
         if not file.is_file():
