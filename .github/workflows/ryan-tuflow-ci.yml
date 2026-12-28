@@ -1,0 +1,207 @@
+name: Check ryan-tuflow
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  OPENBLAS_NUM_THREADS: '1'
+defaults:
+  run:
+    shell: bash
+    working-directory: .
+jobs:
+  policy:
+    name: Policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python ci/policy.py ryan-tuflow
+  style:
+    name: Ruff and whitespace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install ruff==0.16.6
+          ruff check src tests ci
+          ruff format --check src tests ci
+          git diff-tree --root -r --check HEAD
+  build:
+    name: Package
+    needs: policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install build twine
+          python -m build --wheel
+          python -m twine check --strict dist/*
+          python ci/policy.py ryan-tuflow --wheel
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ryan-tuflow-${{ github.sha }}
+          path: ./dist/*.whl
+          if-no-files-found: error
+  minimum:
+    name: Installed import
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Use the reviewed Core revision until the first release.
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-core
+          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
+          path: .bootstrap/core
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v8
+        with:
+          name: ryan-tuflow-${{ github.sha }}
+          path: ./dist
+      - run: |
+          python -m pip install ./.bootstrap/core dist/*.whl
+          python -m pip check
+          python -I ci/smoke.py
+  verify:
+    name: Runtime ${{ matrix.os }} ${{ matrix.python }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        python: ['3.11', '3.15']
+        include:
+          - os: ubuntu-latest
+            python: '3.13'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Use the reviewed Core revision until the first release.
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-core
+          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
+          path: .bootstrap/core
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-tools
+          ref: 28ea377ac759845e9d0ec039b5754648ad40224e
+          path: .support
+          persist-credentials: false
+          sparse-checkout: repo-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: ryan-tuflow-${{ github.sha }}
+          path: ./dist
+      - name: Install GDAL for Windows
+        if: runner.os == 'Windows'
+        working-directory: .support
+        run: python repo-scripts/ci_gis_bootstrap.py
+      - name: Install GDAL for Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev
+          python -m pip install numpy wheel setuptools
+          python -m pip install --no-build-isolation "GDAL==$(gdal-config --version)"
+      - name: Install approved PyTUFLOW
+        working-directory: .support
+        run: |
+          python repo-scripts/vendor_pytuflow_wheel.py
+          python -m pip install -r repo-scripts/pytuflow-requirement.txt
+      - name: Check the installed distribution
+        run: |
+          wheels=(dist/*.whl)
+          # Temporary private Spatial dependency until first release.
+          echo '2ce76e02bbe8d6ca394161e7f5124b022b657fc691dfa8ac74420ae22507bc65  ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl' | sha256sum --check
+          python -m pip install ./.bootstrap/core ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl "${wheels[0]}[full]" pytest psutil
+          python -m pip check
+          python -I ci/smoke.py
+      - name: Verify provider after resolution
+        working-directory: .support
+        run: python repo-scripts/vendor_pytuflow_wheel.py --installed
+      - run: python -m pytest -q tests
+  typing:
+    name: Strict typing
+    runs-on: windows-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Use the reviewed Core revision until the first release.
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-core
+          ref: 87bfed6bf8e834ae795c4cd9ddd612ea7e87635f
+          path: .bootstrap/core
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-tools
+          ref: 28ea377ac759845e9d0ec039b5754648ad40224e
+          path: .support
+          persist-credentials: false
+          sparse-checkout: |
+            repo-scripts
+            typings
+      - name: Set up typing dependencies
+        working-directory: .support
+        run: |
+          python repo-scripts/ci_gis_bootstrap.py
+          python -m pip install -c repo-scripts/ci-typing-constraints.txt pyright==1.1.414 pandas-stubs scipy-stubs pyarrow-stubs types-psutil types-rasterio pytest
+          python repo-scripts/vendor_pytuflow_wheel.py
+          python -m pip install -c repo-scripts/ci-typing-constraints.txt -r repo-scripts/pytuflow-requirement.txt
+      - run: |
+          # Temporary private Spatial dependency until first release.
+          echo '2ce76e02bbe8d6ca394161e7f5124b022b657fc691dfa8ac74420ae22507bc65  ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl' | sha256sum --check
+          python -m pip install -c "$GITHUB_WORKSPACE/.support/repo-scripts/ci-typing-constraints.txt" ./.bootstrap/core ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl ".[full]"
+          cp -r "$GITHUB_WORKSPACE/.support/typings" typings
+          pyright --project ci/pyrightconfig.json
+  hosted:
+    name: Hosted tests
+    if: always()
+    needs: [verify, build, minimum, typing, policy, style]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        working-directory: .
+        run: python3 -c 'import json,os,sys; sys.exit(json.loads(os.environ["RESULTS"]) != ["success"]*6)'
