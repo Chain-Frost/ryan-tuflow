@@ -1,10 +1,15 @@
 # ryan-tuflow
 
-TUFLOW result processing, file discovery, model inspection and cache support. This is an isolated migration candidate for [Ryan Tools #449](https://github.com/Chain-Frost/ryan-tools/issues/449). It has no authorised public release.
+Discovery and processing of TUFLOW results, model inspection, reporting and caches.
 
-## Use the local wheel
+This package is staged with the Ryan Tools migration.
+[Architecture and rollout status](https://github.com/Chain-Frost/ryan-tools/issues/449)
 
-With Python 3.11–3.15, place the five trial wheels and their third-party dependencies in a local wheelhouse. Select only the features you need. Ryan Tools selects all package-managed features.
+## Install from a local wheelhouse
+
+Use Python 3.11 through 3.15. Put the reviewed wheel and its dependencies for
+your platform and Python version in `wheelhouse`. The five Ryan specialist
+packages in this migration use version `26.12.28.1`.
 
 ```console
 python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==26.12.28.1"
@@ -12,29 +17,34 @@ python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==26.12.2
 
 ```python
 from ryan_tuflow.processors.tuflow import POProcessor
-assert POProcessor.__name__ == 'POProcessor'
+
+assert POProcessor.__name__ == "POProcessor"
 ```
 
-The base dependencies are ryan-core[dataframe]==26.12.28.1, loguru, numpy, pandas, pyshp, typing_extensions>=4.12. Install `ryan-tuflow[full]` for all package-managed profiles.
+## Optional features
 
-| Profile | Requirements |
-|---|---|
-| `dashboard` | `ryan-core[dashboard]==26.12.28.1` |
-| `process` | `psutil` |
-| `parquet` | `pyarrow` |
-| `raster` | `ryan-spatial[raster]==26.12.28.1`, `affine`, `fiona`, `rasterio`, `scipy` |
-| `geometry` | `pyproj`, `shapely>=2` |
-| `excel` | `openpyxl` |
-| `full` | `ryan-tuflow[dashboard,process,parquet,raster,geometry,excel]` |
+| Extra | Adds |
+| --- | --- |
+| `dashboard` | Live console reporting |
+| `process` | Process and GPU occupancy checks |
+| `parquet` | Parquet caches and collection bundles |
+| `raster` | Raster and grid analysis |
+| `geometry` | PO geometry and coordinate transforms |
+| `excel` | Workbook-backed performance review |
+| `full` | All package-managed extras |
 
-Keep registry JSON packaged. Preserve source fingerprints and invalidate caches on changes to processing and shared units. Do not require GDAL or PyTUFLOW for basic result reading.
+To select an extra, use `ryan-tuflow[full]==26.12.28.1` or replace `full` with the
+extra you need. Ryan Tools installs `[full]` for the specialist packages.
 
-### Approved PyTUFLOW integration
+## Approved PyTUFLOW integration
 
-The distribution name and version alone do not identify the approved provider.
-For ARR or TUFLOW integrations use the wheel selected by Ryan Tools at
-[28ea377a](https://github.com/Chain-Frost/ryan-tools/blob/28ea377ac759845e9d0ec039b5754648ad40224e/repo-scripts/pytuflow-requirement.txt).
-Run the following from that Ryan Tools checkout in the same Python environment.
+Use the approved PyTUFLOW wheel for model-reading and validation workflows that use its API. The Ryan Tools requirement records
+the exact wheel selected for the migration.
+[Approved requirement](https://github.com/Chain-Frost/ryan-tools/blob/28ea377ac759845e9d0ec039b5754648ad40224e/repo-scripts/pytuflow-requirement.txt)
+
+Run these commands from that Ryan Tools checkout in the same Python environment
+used for this package. Check the installed provider again after resolving other
+dependencies.
 
 ```console
 python repo-scripts/vendor_pytuflow_wheel.py
@@ -42,10 +52,22 @@ python -m pip install -r repo-scripts/pytuflow-requirement.txt
 python repo-scripts/vendor_pytuflow_wheel.py --installed
 ```
 
-Upstream PR 17 merged to dev. Switch only after an installed release passes the capability, nested-storm and preflight tests.
+PyTUFLOW PR 17 merged into upstream `dev`. Qualify an upstream release with the
+capability, nested-storm and preflight checks before changing the approved wheel.
 
-## Validation and ownership
+## Validate the installed wheel
 
-Run `python -m pytest tests` with the full installed wheel and pytest. Use the shared test-data checkout at revision `b7fca6986abb870564452c6ed8f886461e2e8a10` under `tests/test_data` for file discovery tests. Core tests also need psutil. GIS tests may require external GDAL bindings. Native tools are qualified separately. The complete installer, copied wrappers, MCP, embedded initialiser and orchestration remain with Ryan Tools.
+Run these commands from the repository root in a clean environment with the base
+wheel installed.
+
+```console
+python -m pip check
+python -I ci/smoke.py
+```
+
+Install `pytest` alongside the wheel with `[full]` and provision the approved
+PyTUFLOW wheel for its integration tests. Run `python -m pytest -q tests` from the
+repository root. Workflows that import `osgeo`, including ASC-to-ASC raster
+operations, require a compatible GDAL runtime and Python bindings.
 
 See [LICENSE](LICENSE) and [NOTICES.md](NOTICES.md) before redistribution.
