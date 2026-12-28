@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 import rasterio
 from rasterio.transform import from_origin
+from ryan_core.functions import ensemble_settings as params
 
-from ryan_library.functions import ensemble_settings as params
-from ryan_library.functions.tuflow.asc_to_asc_raster_operations import (
+from ryan_tuflow.functions.tuflow.asc_to_asc_raster_operations import (
     compute_diff,
     compute_max,
     compute_stat,
@@ -98,7 +98,7 @@ def test_unowned_projection_is_never_overwritten(tmp_path: Path, projected: bool
 def test_late_failure_restores_generation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked: str, existing: bool
 ) -> None:
-    from ryan_library.functions.tuflow import raster_publication as pub
+    from ryan_tuflow.functions.tuflow import raster_publication as pub
 
     a, b = tmp_path / "a.asc", tmp_path / "b.asc"
     _grid(a, (3, 5))
@@ -146,7 +146,7 @@ def test_late_failure_restores_generation(
 
 
 def test_flatten_legend_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ryan_library.functions.tuflow import raster_publication as pub
+    from ryan_tuflow.functions.tuflow import raster_publication as pub
 
     a = tmp_path / "input.asc"
     _grid(a, (3, 5))
@@ -175,7 +175,7 @@ def test_flatten_legend_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 def test_recovery_and_cleanup_errors_keep_backups(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore: bool
 ) -> None:
-    from ryan_library.functions.tuflow import raster_publication as pub
+    from ryan_tuflow.functions.tuflow import raster_publication as pub
 
     a, b = tmp_path / "a.asc", tmp_path / "b.asc"
     _grid(a, (3, 5))

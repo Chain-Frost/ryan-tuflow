@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/processor_collection.py
+# ryan_tuflow/processors/tuflow/processor_collection.py
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ from typing import Any
 
 from loguru import logger
 from pandas import NA, DataFrame, Series, concat, to_numeric
-
-from ryan_library.functions.dataframe_helpers import (
+from ryan_core.functions.dataframe_helpers import (
     reorder_columns,
     reorder_long_columns,
     reset_categorical_ordering,

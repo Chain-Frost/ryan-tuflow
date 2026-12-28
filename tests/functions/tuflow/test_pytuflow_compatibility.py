@@ -11,7 +11,7 @@ from typing import ClassVar
 
 import pytest
 
-from ryan_library.functions.tuflow import pytuflow_compatibility as compatibility
+from ryan_tuflow.functions.tuflow import pytuflow_compatibility as compatibility
 
 
 def _installed(tmp_path: Path, *, url: str | None = None) -> SimpleNamespace:
@@ -149,7 +149,7 @@ def test_validation_helper_import_is_lightweight() -> None:
             sys.executable,
             "-c",
             (
-                "import sys; from ryan_library.functions.tuflow.pytuflow_compatibility "
+                "import sys; from ryan_tuflow.functions.tuflow.pytuflow_compatibility "
                 "import check_validation_capabilities; assert 'pytuflow' not in sys.modules"
             ),
         ],

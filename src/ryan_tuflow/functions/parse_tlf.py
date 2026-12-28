@@ -1,4 +1,4 @@
-# ryan_library/functions/parse_tlf.py
+# ryan_tuflow/functions/parse_tlf.py
 
 __lazy_modules__: list[str] = ["pandas"]
 

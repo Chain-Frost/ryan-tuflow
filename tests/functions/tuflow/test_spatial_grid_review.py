@@ -12,8 +12,8 @@ from numpy.typing import NDArray
 from rasterio.transform import from_origin
 from shapely.geometry import shape
 
-from ryan_library.functions.tuflow.grid_review import review_grids
-from ryan_library.functions.tuflow.spatial_grid_review import (
+from ryan_tuflow.functions.tuflow.grid_review import review_grids
+from ryan_tuflow.functions.tuflow.spatial_grid_review import (
     AnomalyReview,
     TerrainReview,
     WetReview,

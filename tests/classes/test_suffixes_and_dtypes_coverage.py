@@ -1,4 +1,4 @@
-"""Additional coverage tests for ryan_library.classes.suffixes_and_dtypes."""
+"""Additional coverage tests for ryan_tuflow.classes.suffixes_and_dtypes."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ryan_library.classes.suffixes_and_dtypes import (
+from ryan_tuflow.classes.suffixes_and_dtypes import (
     Config,
     ConfigLoader,
     DataTypeDefinition,
@@ -48,7 +48,7 @@ class TestConfigLoaderCoverage:
 
 
 class TestProcessingPartsCoverage:
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_invalid_module(self, mock_logger: MagicMock):
         """Test invalid module value."""
         data = {"module": 123}  # Not a string
@@ -56,7 +56,7 @@ class TestProcessingPartsCoverage:
             ProcessingParts.from_dict(data, "TestType")
         mock_logger.error.assert_called()
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_dataformat_invalid_category(self, mock_logger: MagicMock):
         """Test invalid dataformat category."""
         data = {"dataformat": {"category": 123}}
@@ -64,7 +64,7 @@ class TestProcessingPartsCoverage:
             ProcessingParts.from_dict(data, "TestType")
         mock_logger.error.assert_called()
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_invalid_dataformat_type(self, mock_logger: MagicMock):
         """Test invalid dataformat type (not str or dict)."""
         data = {"dataformat": 123}
@@ -72,7 +72,7 @@ class TestProcessingPartsCoverage:
             ProcessingParts.from_dict(data, "TestType")
         mock_logger.error.assert_called()
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_invalid_columns_to_use(self, mock_logger: MagicMock):
         """Test invalid columns_to_use."""
         # Case 1: Not a dict
@@ -88,7 +88,7 @@ class TestProcessingPartsCoverage:
             ProcessingParts.from_dict(data, "TestType")
         mock_logger.error.assert_called()
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_invalid_expected_in_header(self, mock_logger: MagicMock):
         """Test invalid expected_in_header."""
         data = {"expected_in_header": "not a list"}
@@ -98,7 +98,7 @@ class TestProcessingPartsCoverage:
 
 
 class TestDataTypeDefinitionCoverage:
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_from_dict_invalid_fields(self, mock_logger: MagicMock):
         """Test invalid fields in DataTypeDefinition."""
         data = {
@@ -123,7 +123,7 @@ class TestSuffixesConfigCoverage:
         assert set(inverted["TypeA"]) == {".a", ".b"}
         assert inverted["TypeB"] == [".c"]
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_get_definition_for_data_type_missing(self, mock_logger: MagicMock):
         """Test get_definition_for_data_type with missing type."""
         config = MagicMock(spec=Config)
@@ -133,7 +133,7 @@ class TestSuffixesConfigCoverage:
         assert sc.get_definition_for_data_type("Missing") is None
         mock_logger.error.assert_called()
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_get_processor_class_missing(self, mock_logger: MagicMock):
         """Test get_processor_class_for_data_type with missing type."""
         config = MagicMock(spec=Config)
@@ -145,7 +145,7 @@ class TestSuffixesConfigCoverage:
 
 
 class TestConfigCoverage:
-    @patch("ryan_library.classes.suffixes_and_dtypes.logger")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.logger")
     def test_load_invalid_data_type_entry(self, mock_logger: MagicMock, tmp_path: Path):
         """Test loading config with invalid data type entry (not a dict)."""
         f = tmp_path / "config.json"

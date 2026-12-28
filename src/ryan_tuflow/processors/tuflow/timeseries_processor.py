@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/timeseries_processor.py
+# ryan_tuflow/processors/tuflow/timeseries_processor.py
 
 __lazy_modules__ = ["numpy", "pandas"]
 
@@ -184,7 +184,7 @@ class TimeSeriesProcessor(BaseProcessor):
         """Transform :attr:`self.df` after the common pipeline finishes.
 
         Implementations should update :attr:`self.df` in place and return a
-        :class:`~ryan_library.processors.tuflow.base_processor.ProcessorStatus`
+        :class:`~ryan_tuflow.processors.tuflow.base_processor.ProcessorStatus`
         describing the outcome of the subclass-specific processing.
 
         Returns:

@@ -7,12 +7,12 @@ from typing import TypeVar
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import BaseProcessor
-from ryan_library.processors.tuflow.maximums_1d.CmxProcessor import CmxProcessor
-from ryan_library.processors.tuflow.maximums_1d.NmxProcessor import NmxProcessor
-from ryan_library.processors.tuflow.other_processors.EOFProcessor import EOFProcessor
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
-from ryan_library.processors.tuflow.timeseries_1d.QProcessor import QProcessor
+from ryan_tuflow.processors.tuflow.base_processor import BaseProcessor
+from ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor import CmxProcessor
+from ryan_tuflow.processors.tuflow.maximums_1d.NmxProcessor import NmxProcessor
+from ryan_tuflow.processors.tuflow.other_processors.EOFProcessor import EOFProcessor
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow.timeseries_1d.QProcessor import QProcessor
 
 _PROCESS_FILE_PROCESSORT = TypeVar("_PROCESS_FILE_PROCESSORT", bound=BaseProcessor)
 

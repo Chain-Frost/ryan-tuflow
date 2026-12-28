@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
+from ryan_core.functions.loguru_helpers import LogQueue
 
-from ryan_library.functions.loguru_helpers import LogQueue
-from ryan_library.functions.tuflow.tuflow_common import FileBatchProgress, process_files_in_parallel
+from ryan_tuflow.functions.tuflow.tuflow_common import FileBatchProgress, process_files_in_parallel
 
 
 def test_pool_cap_and_ordered_result_windows() -> None:
@@ -23,8 +23,8 @@ def test_pool_cap_and_ordered_result_windows() -> None:
     queue = cast("LogQueue", MagicMock())
     progress = FileBatchProgress()
     with (
-        patch("ryan_library.functions.tuflow.tuflow_common.calculate_pool_size", return_value=8),
-        patch("ryan_library.functions.tuflow.tuflow_common.Pool") as pool_class,
+        patch("ryan_tuflow.functions.tuflow.tuflow_common.calculate_pool_size", return_value=8),
+        patch("ryan_tuflow.functions.tuflow.tuflow_common.Pool") as pool_class,
     ):
         pool = pool_class.return_value.__enter__.return_value
         pool.starmap.side_effect = [processors[:4], processors[4:8], processors[8:12], processors[12:]]

@@ -1,4 +1,4 @@
-"""Tests for ryan_library.functions.tlf_missing_runs."""
+"""Tests for ryan_tuflow.functions.tlf_missing_runs."""
 
 # Unit tests intentionally exercise the implementation helpers under test.
 # pyright: reportPrivateUsage=false
@@ -6,7 +6,7 @@
 import pandas as pd
 import pytest
 
-from ryan_library.functions import tlf_missing_runs
+from ryan_tuflow.functions import tlf_missing_runs
 
 
 class TestHelpers:

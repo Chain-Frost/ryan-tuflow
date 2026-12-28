@@ -13,7 +13,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import ensemble_settings as params
+from ryan_core.functions import ensemble_settings as params
+
 from .asc_to_asc_raster_operations import (
     MeanValueMethod,
     NodataPolicy,

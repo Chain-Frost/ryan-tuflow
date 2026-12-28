@@ -7,8 +7,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from uuid import uuid4
 
-from ..file_publication import publish_new_path
-from ..file_verification import is_junction
+from ryan_core.functions.file_publication import publish_new_path
+from ryan_core.functions.file_verification import is_junction
 
 _SUFFIXES = (".msk", ".msk.aux.xml", ".aux.xml", ".ovr")
 

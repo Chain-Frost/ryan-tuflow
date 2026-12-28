@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.timeseries_processor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.timeseries_processor."""
 
 # Unit tests intentionally exercise the implementation helpers under test.
 # pyright: reportPrivateUsage=false
@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorError, ProcessorStatus
-from ryan_library.processors.tuflow.timeseries_processor import TimeSeriesProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorError, ProcessorStatus
+from ryan_tuflow.processors.tuflow.timeseries_processor import TimeSeriesProcessor
 
 
 # Create a concrete subclass for testing since TimeSeriesProcessor is abstract
@@ -29,7 +29,7 @@ class ConcreteTimeSeriesProcessor(TimeSeriesProcessor):
 @pytest.fixture
 def mock_processor():
     file_path = Path("test_file.csv")
-    with patch("ryan_library.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
+    with patch("ryan_tuflow.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
         # Setup mock parser
         mock_parser_instance = MockParser.return_value
         mock_parser_instance.data_type = "H"
@@ -41,7 +41,7 @@ def mock_processor():
         mock_parser_instance.aep = None
 
         # Setup mock config loading
-        with patch("ryan_library.processors.tuflow.base_processor.Config.get_instance") as MockConfig:
+        with patch("ryan_tuflow.processors.tuflow.base_processor.Config.get_instance") as MockConfig:
             mock_config_instance = MockConfig.return_value
             mock_data_type_def = MagicMock()
             mock_data_type_def.output_columns = {}

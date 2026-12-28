@@ -15,9 +15,9 @@ import numpy as np
 import rasterio
 from numpy.typing import NDArray
 from rasterio.features import shapes
+from ryan_core.functions.file_publication import staged_new_output
 from scipy import ndimage
 
-from ..file_publication import staged_new_output
 from .grid_review import FlagWriter, Grid, read_grid_band, validate_review_sources
 
 if TYPE_CHECKING:

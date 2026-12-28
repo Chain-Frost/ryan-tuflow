@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from ryan_library.functions.tlf_missing_runs import EXPECTED_TPS, summarize_for_cli
+from ryan_tuflow.functions.tlf_missing_runs import EXPECTED_TPS, summarize_for_cli
 
 
 class TestTLFMissingRunsCoverage:

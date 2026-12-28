@@ -1,4 +1,4 @@
-# ryan_library/classes/tuflow_string_classes.py
+# ryan_tuflow/classes/tuflow_string_classes.py
 
 import math
 import re
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from ryan_library.classes.suffixes_and_dtypes import SuffixesConfig
+from ryan_tuflow.classes.suffixes_and_dtypes import SuffixesConfig
 
 
 @dataclass

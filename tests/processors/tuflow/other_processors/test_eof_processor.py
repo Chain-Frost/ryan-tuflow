@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.other_processors.EofProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.other_processors.EofProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, mock_open, patch
@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, mock_open, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.other_processors.EOFProcessor import EOFProcessor
+from ryan_tuflow.processors.tuflow.other_processors.EOFProcessor import EOFProcessor
 
 
 class TestEOFProcessor:
@@ -15,7 +15,7 @@ class TestEOFProcessor:
     @pytest.fixture
     def mock_processor(self):
         """Create a mock EOFProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = EOFProcessor(Path("test.eof"))
             processor.file_name = "test.eof"
             processor.resolved_file_path = processor.file_path.resolve()
@@ -25,9 +25,9 @@ class TestEOFProcessor:
             processor.data_type = "EOF"
             return processor
 
-    @patch("ryan_library.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.EOFProcessor.EOFProcessor.validate_data")
     def test_process_success(
         self, mock_validate: MagicMock, mock_apply: MagicMock, mock_add: MagicMock, mock_processor: MagicMock
     ):

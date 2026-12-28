@@ -2,7 +2,7 @@
 
 import pytest
 
-from ryan_library.functions.tuflow.po_vector_units import VectorQuantity, validate_vector_threshold
+from ryan_tuflow.functions.tuflow.po_vector_units import VectorQuantity, validate_vector_threshold
 
 
 @pytest.mark.parametrize(

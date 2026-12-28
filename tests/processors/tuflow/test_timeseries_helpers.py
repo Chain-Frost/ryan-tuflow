@@ -1,9 +1,9 @@
-"""Unit tests for ryan_library.processors.tuflow.timeseries_helpers."""
+"""Unit tests for ryan_tuflow.processors.tuflow.timeseries_helpers."""
 
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.timeseries_helpers import reshape_h_timeseries
+from ryan_tuflow.processors.tuflow.timeseries_helpers import reshape_h_timeseries
 
 
 def test_reshape_h_timeseries_success():

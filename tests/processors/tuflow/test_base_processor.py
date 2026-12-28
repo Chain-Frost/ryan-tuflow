@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.base_processor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.base_processor."""
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.classes.suffixes_and_dtypes import (
+from ryan_tuflow.classes.suffixes_and_dtypes import (
     DataTypeDefinition,
     ProcessingParts,
 )
-from ryan_library.processors.tuflow.base_processor import (
+from ryan_tuflow.processors.tuflow.base_processor import (
     BaseProcessor,
     ConfigurationError,
     ImportProcessorError,
@@ -42,17 +42,17 @@ class TestBaseProcessor:
 
     @pytest.fixture
     def mock_suffixes_config(self):
-        with patch("ryan_library.processors.tuflow.base_processor.SuffixesConfig") as MockConfig:
+        with patch("ryan_tuflow.processors.tuflow.base_processor.SuffixesConfig") as MockConfig:
             yield MockConfig.get_instance.return_value
 
     @pytest.fixture
     def mock_config(self):
-        with patch("ryan_library.processors.tuflow.base_processor.Config") as MockConfig:
+        with patch("ryan_tuflow.processors.tuflow.base_processor.Config") as MockConfig:
             yield MockConfig.get_instance.return_value
 
     @pytest.fixture
     def mock_parser(self):
-        with patch("ryan_library.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
+        with patch("ryan_tuflow.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
             instance = MockParser.return_value
             instance.data_type = "TestType"
             instance.raw_run_code = "Run123"

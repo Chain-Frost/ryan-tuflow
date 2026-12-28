@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.processor_collection."""
+"""Unit tests for ryan_tuflow.processors.tuflow.processor_collection."""
 
 # Unit tests intentionally exercise the implementation helpers under test.
 # pyright: reportPrivateUsage=false
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
 
 class TestProcessorCollection:

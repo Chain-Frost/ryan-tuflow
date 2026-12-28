@@ -9,7 +9,7 @@ from math import prod
 from pathlib import Path
 from typing import Literal
 
-from .file_verification import is_junction
+from ryan_core.functions.file_verification import is_junction
 
 VerificationStatus = Literal["RUNNING", "OK", "SKIP", "FAIL"]
 VerificationProgress = Callable[[int, Path, VerificationStatus], None]

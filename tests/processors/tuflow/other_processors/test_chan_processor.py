@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.other_processors.ChanProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.other_processors.ChanProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.other_processors.ChanProcessor import ChanProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.other_processors.ChanProcessor import ChanProcessor
 
 
 def _process_with_mocked_read(processor: ChanProcessor, read_mock: MagicMock) -> None:
@@ -29,7 +29,7 @@ class TestChanProcessor:
     @pytest.fixture
     def mock_processor(self) -> ChanProcessor:
         """Create a mock ChanProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = ChanProcessor(Path("test_1d_Chan.csv"))
             processor.file_name = "test_1d_Chan.csv"
             processor.resolved_file_path = processor.file_path.resolve()
@@ -39,10 +39,10 @@ class TestChanProcessor:
             processor.data_type = "Chan"
             return processor
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.validate_data")
     def test_process_success(
         self,
         mock_validate: MagicMock,
@@ -72,7 +72,7 @@ class TestChanProcessor:
         assert "Height" in mock_processor.df.columns
         assert mock_processor.df.iloc[0]["Height"] == 5.0  # 10.0 - 5.0
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
     def test_process_read_failure(self, mock_read: MagicMock, mock_processor: ChanProcessor) -> None:
         """Test process aborts when read fails."""
         mock_read.return_value = ProcessorStatus.FAILURE
@@ -82,7 +82,7 @@ class TestChanProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
     def test_process_missing_height_columns(self, mock_read: MagicMock, mock_processor: ChanProcessor) -> None:
         """Test failure when columns for Height calculation are missing."""
         mock_read.return_value = ProcessorStatus.SUCCESS
@@ -100,7 +100,7 @@ class TestChanProcessor:
         assert mock_processor.df.empty
         assert mock_processor.processed is False
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
     def test_process_missing_channel_column(self, mock_read: MagicMock, mock_processor: ChanProcessor) -> None:
         """Test failure when Channel column is missing."""
         mock_read.return_value = ProcessorStatus.SUCCESS
@@ -118,10 +118,10 @@ class TestChanProcessor:
         assert mock_processor.df.empty
         assert mock_processor.processed is False
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.validate_data")
     def test_process_validation_failure(
         self,
         mock_validate: MagicMock,
@@ -141,7 +141,7 @@ class TestChanProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.ChanProcessor.ChanProcessor.read_maximums_csv")
     def test_process_exception(self, mock_read: MagicMock, mock_processor: ChanProcessor) -> None:
         """Test process handles exceptions."""
         mock_read.side_effect = Exception("Test Error")

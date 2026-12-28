@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/other_processors/ChanProcessor.py
+# ryan_tuflow/processors/tuflow/other_processors/ChanProcessor.py
 
 __lazy_modules__ = ["pandas"]
 

@@ -1,7 +1,7 @@
 # Unit tests intentionally exercise implementation helpers.
 # pyright: reportPrivateUsage=false
 
-"""Unit tests for ryan_library.processors.tuflow.maximums_1d.CmxProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.maximums_1d.CmxProcessor import CmxProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor import CmxProcessor
 
 
 def _process_with_mocked_read(processor: CmxProcessor, read_mock: MagicMock) -> None:
@@ -33,7 +33,7 @@ class TestCmxProcessor:
     def mock_processor(self) -> CmxProcessor:
         """Create a mock CmxProcessor with minimal setup."""
         # We need to mock the __post_init__ to avoid config loading during instantiation in tests
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = CmxProcessor(Path("test_1d_Cmx.csv"))
             processor.file_name = "test_1d_Cmx.csv"
             processor.resolved_file_path = processor.file_path.resolve()
@@ -97,10 +97,10 @@ class TestCmxProcessor:
         assert len(mock_processor.df) == 1
         assert mock_processor.df.iloc[0]["Chan ID"] == "C1"
 
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.validate_data")
     def test_process_success(
         self,
         mock_validate: MagicMock,
@@ -131,7 +131,7 @@ class TestCmxProcessor:
         mock_add.assert_called_once()
         mock_apply.assert_called_once()
 
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
     def test_process_read_failure(self, mock_read: MagicMock, mock_processor: CmxProcessor) -> None:
         """Test process aborts when read fails."""
         mock_read.return_value = ProcessorStatus.FAILURE
@@ -141,10 +141,10 @@ class TestCmxProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.validate_data")
     def test_process_validation_failure(
         self,
         mock_validate: MagicMock,
@@ -167,7 +167,7 @@ class TestCmxProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.read_maximums_csv")
     def test_process_exception(self, mock_read: MagicMock, mock_processor: CmxProcessor) -> None:
         """Test process handles exceptions."""
         mock_read.side_effect = Exception("Test Error")

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ryan_library.functions.tlf_ensemble_inventory import infer_ensemble_inventory, scan_ensemble_inventory
+from ryan_tuflow.functions.tlf_ensemble_inventory import infer_ensemble_inventory, scan_ensemble_inventory
 
 
 def test_missing_whole_ensemble_and_tp() -> None:

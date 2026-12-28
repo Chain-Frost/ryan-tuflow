@@ -33,7 +33,7 @@ _CODEMETER_TROUBLESHOOTING = (
 )
 _PROCESS_INSPECTION_WORKER = """
 import json, sys
-from ryan_library.functions.tuflow import gpu_occupancy
+from ryan_tuflow.functions.tuflow import gpu_occupancy
 snapshot = getattr(gpu_occupancy, sys.argv[2])(json.loads(sys.argv[1]))
 print(json.dumps({
     'assigned': [[item.pid, sorted(item.gpu_ids)] for item in snapshot.assigned],

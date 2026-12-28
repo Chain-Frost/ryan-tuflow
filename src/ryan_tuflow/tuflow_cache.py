@@ -12,8 +12,9 @@ from pathlib import Path
 from tempfile import mkdtemp
 from typing import Literal
 
-from .functions.file_publication import publish_new_path
-from .functions.file_verification import has_linked_component, is_junction
+from ryan_core.functions.file_publication import publish_new_path
+from ryan_core.functions.file_verification import has_linked_component, is_junction
+
 from .functions.tuflow._cache_policy import CACHE_KEY, COLLECTION_CACHE_DIRECTORY, collection_cache_key
 from .functions.tuflow.po_measurement_cache import inspect_po_cache_identity
 from .processors.tuflow.parquet_bundle import collection_cache_identity

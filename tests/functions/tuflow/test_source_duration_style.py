@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from ryan_library.functions.tuflow.source_duration_style import (
+from ryan_tuflow.functions.tuflow.source_duration_style import (
     read_duration_style_classes,
     write_source_duration_style,
 )

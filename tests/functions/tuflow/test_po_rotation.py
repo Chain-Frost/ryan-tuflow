@@ -6,7 +6,7 @@ import pytest
 from shapely.affinity import rotate
 from shapely.geometry import Point, box
 
-from ryan_library.functions.tuflow.po_placement import SamplingCriteria, place_section
+from ryan_tuflow.functions.tuflow.po_placement import SamplingCriteria, place_section
 
 
 def test_rotated_po_through_projected_site() -> None:

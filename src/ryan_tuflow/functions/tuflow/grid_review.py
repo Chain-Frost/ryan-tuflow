@@ -13,8 +13,8 @@ import numpy as np
 import rasterio
 from numpy.typing import NDArray
 from rasterio.windows import Window
+from ryan_core.functions.file_publication import staged_new_output
 
-from ..file_publication import staged_new_output
 from .source_duration_style import build_duration_qml
 
 if TYPE_CHECKING:

@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from ryan_library.processors.tuflow.other_processors.POProcessor import POProcessor
+from ryan_tuflow.processors.tuflow.other_processors.POProcessor import POProcessor
 
 
 class TestPOProcessorEdgeCases:
-    @patch("ryan_library.processors.tuflow.other_processors.POProcessor.pd.read_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.POProcessor.pd.read_csv")
     def test_process_empty_tidy_df(self, mock_read_csv: MagicMock):
         proc = POProcessor(Path("test_PO.csv"))
         # Mock _parse_point_output directly to return empty
@@ -21,7 +21,7 @@ class TestPOProcessorEdgeCases:
         assert proc.df.empty
         assert not proc.processed
 
-    @patch("ryan_library.processors.tuflow.other_processors.POProcessor.pd.read_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.POProcessor.pd.read_csv")
     def test_process_validation_fails(self, mock_read_csv: MagicMock):
         proc = POProcessor(Path("test_PO.csv"))
 

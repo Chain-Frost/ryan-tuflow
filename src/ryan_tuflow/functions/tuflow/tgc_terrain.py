@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Protocol, cast
 
 from pytuflow import TGC
-
-from ..gdal.terrain_mosaic import TerrainLayer
+from ryan_spatial.functions.gdal.terrain_mosaic import TerrainLayer
 
 
 @dataclass(frozen=True, slots=True)

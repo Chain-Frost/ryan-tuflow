@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/timeseries_1d/CFProcessor.py
+# ryan_tuflow/processors/tuflow/timeseries_1d/CFProcessor.py
 """Processor for TUFLOW channel flow regime (``_1d_CF``) time series."""
 
 from __future__ import annotations

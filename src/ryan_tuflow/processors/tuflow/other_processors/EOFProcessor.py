@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/other_processors/EOFProcessor.py
+# ryan_tuflow/processors/tuflow/other_processors/EOFProcessor.py
 
 __lazy_modules__ = ["pandas"]
 

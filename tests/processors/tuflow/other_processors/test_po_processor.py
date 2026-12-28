@@ -1,7 +1,7 @@
 # Unit tests intentionally exercise implementation helpers.
 # pyright: reportPrivateUsage=false
 
-"""Unit tests for ryan_library.processors.tuflow.other_processors.PoProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.other_processors.PoProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.other_processors.POProcessor import POProcessor
+from ryan_tuflow.processors.tuflow.other_processors.POProcessor import POProcessor
 
 
 class TestPOProcessor:
@@ -18,7 +18,7 @@ class TestPOProcessor:
     @pytest.fixture
     def mock_processor(self):
         """Create a mock POProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = POProcessor(Path("test_PO.csv"))
             processor.file_name = "test_PO.csv"
             processor.resolved_file_path = processor.file_path.resolve()
@@ -74,9 +74,9 @@ class TestPOProcessor:
         assert tidy_df.empty
 
     @patch("pandas.read_csv")
-    @patch("ryan_library.processors.tuflow.other_processors.POProcessor.POProcessor.add_common_columns")
-    @patch("ryan_library.processors.tuflow.other_processors.POProcessor.POProcessor.apply_output_transformations")
-    @patch("ryan_library.processors.tuflow.other_processors.POProcessor.POProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.POProcessor.POProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.POProcessor.POProcessor.apply_output_transformations")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.POProcessor.POProcessor.validate_data")
     def test_process_success(
         self,
         mock_validate: MagicMock,

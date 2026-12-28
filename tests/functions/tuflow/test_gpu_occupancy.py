@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from ryan_library.functions.tuflow import gpu_occupancy
+from ryan_tuflow.functions.tuflow import gpu_occupancy
 
 
 @pytest.fixture(autouse=True)

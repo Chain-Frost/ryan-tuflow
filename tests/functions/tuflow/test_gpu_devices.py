@@ -5,7 +5,7 @@ from os import utime
 from pathlib import Path
 from unittest.mock import patch
 
-from ryan_library.functions.tuflow.gpu_devices import (
+from ryan_tuflow.functions.tuflow.gpu_devices import (
     gpu_group_label,
     local_cuda_device_names,
     recorded_gpu_label,
@@ -14,7 +14,7 @@ from ryan_library.functions.tuflow.gpu_devices import (
 
 
 def test_missing_driver_keeps_names_unknown() -> None:
-    with patch("ryan_library.functions.tuflow.gpu_devices.ctypes.CDLL", side_effect=OSError):
+    with patch("ryan_tuflow.functions.tuflow.gpu_devices.ctypes.CDLL", side_effect=OSError):
         assert local_cuda_device_names() == {}
     assert gpu_group_label(("-pu1",), {}) == "-pu1 (name unknown)"
 

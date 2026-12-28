@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.timeseries_1d.HProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.timeseries_1d.HProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.timeseries_1d.HProcessor import HProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.timeseries_1d.HProcessor import HProcessor
 
 
 class TestHProcessor:
@@ -16,7 +16,7 @@ class TestHProcessor:
     @pytest.fixture
     def mock_processor(self):
         """Create a mock HProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = HProcessor(Path("test_1d_H.csv"))
             processor.file_name = "test_1d_H.csv"
             processor.df = pd.DataFrame()
@@ -25,13 +25,13 @@ class TestHProcessor:
             processor.data_type = "H"
             return processor
 
-    @patch("ryan_library.processors.tuflow.timeseries_1d.HProcessor.HProcessor._process_timeseries_pipeline")
+    @patch("ryan_tuflow.processors.tuflow.timeseries_1d.HProcessor.HProcessor._process_timeseries_pipeline")
     def test_process(self, mock_pipeline: MagicMock, mock_processor: MagicMock):
         """Test process method delegates correctly."""
         mock_processor.process()
         mock_pipeline.assert_called_once_with(data_type="H")
 
-    @patch("ryan_library.processors.tuflow.timeseries_1d.HProcessor.HProcessor.check_headers_match")
+    @patch("ryan_tuflow.processors.tuflow.timeseries_1d.HProcessor.HProcessor.check_headers_match")
     def test_process_timeseries_raw_dataframe_success(self, mock_check_headers: MagicMock, mock_processor: MagicMock):
         """Test successful normalization of H dataframe."""
         mock_check_headers.return_value = True
@@ -76,7 +76,7 @@ class TestHProcessor:
         status = mock_processor.process_timeseries_raw_dataframe()
         assert status == ProcessorStatus.FAILURE
 
-    @patch("ryan_library.processors.tuflow.timeseries_1d.HProcessor.HProcessor.check_headers_match")
+    @patch("ryan_tuflow.processors.tuflow.timeseries_1d.HProcessor.HProcessor.check_headers_match")
     def test_process_timeseries_raw_dataframe_empty_after_drop(
         self, mock_check_headers: MagicMock, mock_processor: MagicMock
     ):

@@ -6,8 +6,9 @@ import os
 from collections.abc import Collection
 from pathlib import Path
 
+from ryan_core.functions.file_verification import has_linked_component
+
 from .classes.suffixes_and_dtypes import SuffixesConfig
-from .functions.file_verification import has_linked_component
 from .functions.tuflow._cache_policy import (
     COLLECTION_CACHE_DIRECTORY,
     CacheMode,

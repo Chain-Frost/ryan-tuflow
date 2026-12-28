@@ -28,10 +28,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 import pandas as pd
 import pyarrow.parquet as pq
 from pandas import DataFrame
+from ryan_core.functions.engineering_units import Quantity
+from ryan_core.functions.file_publication import publish_new_path
+from ryan_core.functions.file_verification import is_junction
 
-from ...functions.engineering_units import Quantity
-from ...functions.file_publication import publish_new_path
-from ...functions.file_verification import is_junction
 from ._parquet_frames import frame_contract, portable_frame, rehydrate_categories
 from .base_processor import BaseProcessor
 from .source_fingerprint import source_signature as _source_signature
@@ -67,12 +67,16 @@ def _semantics_digest() -> str:
     files.extend(
         [
             library / "functions" / "tuflow" / "sample_validity.py",
-            library / "functions" / "dataframe_helpers.py",
             library / "classes" / "tuflow_string_classes.py",
             library / "classes" / "suffixes_and_dtypes.py",
         ]
     )
     digest = hashlib.sha256(b"ryan-tools-processed-tuflow-semantics-v2\0")
+    from ryan_core.functions import dataframe_helpers, engineering_units
+
+    for shared in (dataframe_helpers, engineering_units):
+        digest.update(shared.__name__.encode("utf-8"))
+        digest.update(hashlib.sha256(Path(shared.__file__).read_bytes()).digest())
     for file in sorted(set(files)):
         if not file.is_file():
             continue  # Optional WP04 helper is absent until that work pack is integrated.

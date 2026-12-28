@@ -1,4 +1,4 @@
-# ryan_library/functions/tuflow/po_timeseries_checks.py
+# ryan_tuflow/functions/tuflow/po_timeseries_checks.py
 """Helpers for analyzing PO timeseries CSV outputs."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import pandas as pd
 from loguru import logger
 from pandas import DataFrame, Series
 
-from ryan_library.classes import tuflow_string_classes as tsc
+from ryan_tuflow.classes import tuflow_string_classes as tsc
 
 from .sample_validity import clean_hydraulic_samples
 from .wrapper_helpers import validate_discovery_settings

@@ -7,7 +7,7 @@ from typing import NoReturn
 
 import pytest
 
-from ryan_library.functions.tuflow.command_plan import (
+from ryan_tuflow.functions.tuflow.command_plan import (
     CommandPlan,
     CommandPlanError,
     Syntax,

@@ -7,11 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
 
 class TestProcessorCollectionCoverage:
-    @patch("ryan_library.processors.tuflow.processor_collection.logger")
+    @patch("ryan_tuflow.processors.tuflow.processor_collection.logger")
     def test_filter_locations_logging(self, mock_logger: MagicMock):
         """Test logging in filter_locations."""
         p1 = MagicMock()
@@ -37,7 +37,7 @@ class TestProcessorCollectionCoverage:
         assert kwargs["before"] == 2
         assert kwargs["after"] == 1
 
-    @patch("ryan_library.processors.tuflow.processor_collection.logger")
+    @patch("ryan_tuflow.processors.tuflow.processor_collection.logger")
     def test_filter_locations_removed_processor(self, mock_logger: MagicMock):
         """Test logging when a processor is removed due to empty df."""
         p1 = MagicMock()
@@ -60,7 +60,7 @@ class TestProcessorCollectionCoverage:
         found = any("Removed" in call.args[0] for call in mock_logger.info.call_args_list)
         assert found
 
-    @patch("ryan_library.processors.tuflow.processor_collection.logger")
+    @patch("ryan_tuflow.processors.tuflow.processor_collection.logger")
     def test_check_duplicates_logging(self, mock_logger: MagicMock):
         """Test logging for duplicates."""
         p1 = MagicMock()
@@ -86,7 +86,7 @@ class TestProcessorCollectionCoverage:
         assert mock_logger.warning.called
         assert "Potential duplicate group" in mock_logger.warning.call_args[0][0]
 
-    @patch("ryan_library.processors.tuflow.processor_collection.logger")
+    @patch("ryan_tuflow.processors.tuflow.processor_collection.logger")
     def test_merge_with_eof_data_logging_missing_cols(self, mock_logger: MagicMock):
         """Test logging when columns are missing during EOF merge."""
         collection = ProcessorCollection()
@@ -111,7 +111,7 @@ class TestProcessorCollectionCoverage:
         found = any("missing 'Chan ID'" in call.args[0] for call in mock_logger.warning.call_args_list)
         assert found
 
-    @patch("ryan_library.processors.tuflow.processor_collection.logger")
+    @patch("ryan_tuflow.processors.tuflow.processor_collection.logger")
     def test_merge_chan_and_eof_logging(self, mock_logger: MagicMock):
         """Test logging in static merge function."""
         # Missing Chan ID in one

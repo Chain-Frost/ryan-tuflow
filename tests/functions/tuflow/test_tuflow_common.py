@@ -1,23 +1,23 @@
-"""Unit tests for ryan_library.functions.tuflow.tuflow_common."""
+"""Unit tests for ryan_tuflow.functions.tuflow.tuflow_common."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from ryan_library.classes.suffixes_and_dtypes import SuffixesConfig
-from ryan_library.functions.tuflow.tuflow_common import (
+from ryan_tuflow.classes.suffixes_and_dtypes import SuffixesConfig
+from ryan_tuflow.functions.tuflow.tuflow_common import (
     bulk_read_and_merge_tuflow_csv,
     collect_files,
     process_file,
     process_files_in_parallel,
 )
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
 
 class TestTuflowCommon:
     """Tests for tuflow_common module."""
 
-    @patch("ryan_library.functions.tuflow.tuflow_common.find_files_parallel")
-    @patch("ryan_library.functions.tuflow.tuflow_common.is_non_zero_file")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.find_files_parallel")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.is_non_zero_file")
     def test_collect_files(self, mock_is_non_zero: MagicMock, mock_find: MagicMock):
         """Test file collection logic."""
         mock_find.return_value = [Path("test_1d_H.csv")]
@@ -35,8 +35,8 @@ class TestTuflowCommon:
         assert len(files) == 1
         assert files[0] == Path("test_1d_H.csv")
 
-    @patch("ryan_library.functions.tuflow.tuflow_common.find_files_parallel")
-    @patch("ryan_library.functions.tuflow.tuflow_common.is_non_zero_file")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.find_files_parallel")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.is_non_zero_file")
     def test_collect_files_excludes_unselected_specific_suffix_before_stat(
         self, mock_is_non_zero: MagicMock, mock_find: MagicMock
     ) -> None:
@@ -62,7 +62,7 @@ class TestTuflowCommon:
         assert files == [model]
         mock_is_non_zero.assert_called_once_with(model)
 
-    @patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.from_file")
+    @patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.from_file")
     def test_process_file_success(self, mock_from_file: MagicMock):
         """Test successful file processing."""
         mock_proc = MagicMock()
@@ -74,8 +74,8 @@ class TestTuflowCommon:
         assert result == mock_proc
         mock_proc.process.assert_called_once()
 
-    @patch("ryan_library.functions.tuflow.tuflow_common.Pool")
-    @patch("ryan_library.functions.tuflow.tuflow_common.calculate_pool_size")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.Pool")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.calculate_pool_size")
     def test_process_files_in_parallel(self, mock_calc_size: MagicMock, mock_pool_cls: MagicMock):
         """Test parallel processing orchestration."""
         mock_calc_size.return_value = 1
@@ -94,8 +94,8 @@ class TestTuflowCommon:
         # Assuming add_processor works if coll is not empty/has items.
         # Since ProcessorCollection is complex, we trust it was called if logic flows.
 
-    @patch("ryan_library.functions.tuflow.tuflow_common.collect_files")
-    @patch("ryan_library.functions.tuflow.tuflow_common.process_files_in_parallel")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.collect_files")
+    @patch("ryan_tuflow.functions.tuflow.tuflow_common.process_files_in_parallel")
     def test_bulk_read_and_merge_tuflow_csv(self, mock_process: MagicMock, mock_collect: MagicMock):
         """Test bulk processing orchestration."""
         mock_collect.return_value = [Path("test.csv")]

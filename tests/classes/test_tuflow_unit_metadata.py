@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from ryan_library.classes.suffixes_and_dtypes import Config, DataTypeDefinition
-from ryan_library.processors.tuflow.base_processor import BaseProcessor
+from ryan_tuflow.classes.suffixes_and_dtypes import Config, DataTypeDefinition
+from ryan_tuflow.processors.tuflow.base_processor import BaseProcessor
 
 
 def test_declared_unit_metadata() -> None:

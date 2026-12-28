@@ -1,12 +1,12 @@
-"""Unit tests for ryan_library.functions.parse_tlf."""
+"""Unit tests for ryan_tuflow.functions.parse_tlf."""
 
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from ryan_library.classes.tuflow_string_classes import TuflowStringParser
-from ryan_library.functions.parse_tlf import (
+from ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser
+from ryan_tuflow.functions.parse_tlf import (
     finalise_data,
     get_log_lines,
     is_complete_tlf,
@@ -167,7 +167,7 @@ class TestParseTlf:
         assert explicit.duration is not None
         assert explicit.duration.numeric_value == 720
 
-    @patch("ryan_library.functions.parse_tlf.TuflowStringParser")
+    @patch("ryan_tuflow.functions.parse_tlf.TuflowStringParser")
     def test_finalise_data(self, mock_parser_cls: MagicMock) -> None:
         """Test data finalisation."""
         mock_parser = MagicMock()

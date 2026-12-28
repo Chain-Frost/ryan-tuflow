@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/base_processor.py
+# ryan_tuflow/processors/tuflow/base_processor.py
 
 from __future__ import annotations
 
@@ -16,16 +16,16 @@ import pandas as pd
 from loguru import logger
 from pandas import DataFrame, Series
 from pandas._libs.missing import NAType
+from ryan_core.functions.dataframe_helpers import reorder_long_columns
+from ryan_core.functions.engineering_units import Quantity
 
-from ryan_library.classes.suffixes_and_dtypes import (
+from ryan_tuflow.classes.suffixes_and_dtypes import (
     Config,
     DataTypeDefinition,
     ProcessingParts,
     SuffixesConfig,
 )
-from ryan_library.classes.tuflow_string_classes import TuflowStringParser
-from ryan_library.functions.dataframe_helpers import reorder_long_columns
-from ryan_library.functions.engineering_units import Quantity
+from ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser
 
 from .source_fingerprint import source_signature
 
@@ -233,14 +233,14 @@ class BaseProcessor(ABC):
             )
             return BaseProcessor._processor_cache[cache_key]
 
-        base_package = "ryan_library.processors.tuflow"
+        base_package = "ryan_tuflow.processors.tuflow"
         candidate_modules: list[str] = []
 
         def extend_with_module(module_hint: str) -> None:
-            module_hint = module_hint.strip()
+            module_hint = module_hint.strip().replace("ryan_library.processors.", "ryan_tuflow.processors.", 1)
             if not module_hint:
                 return
-            is_absolute: bool = module_hint.startswith("ryan_library.")
+            is_absolute: bool = module_hint.startswith("ryan_tuflow.")
             normalized: str = module_hint.lstrip(".") if not is_absolute else module_hint
             module_base: str = normalized if is_absolute else f"{base_package}.{normalized}"
             candidate_modules.append(f"{module_base}.{class_name}")

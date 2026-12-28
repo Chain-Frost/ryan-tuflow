@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from ryan_library.functions.tuflow import model_features
-from ryan_library.functions.tuflow.model_features import inspect_model_features
+from ryan_tuflow.functions.tuflow import model_features
+from ryan_tuflow.functions.tuflow.model_features import inspect_model_features
 
 
 def test_explicit_sgs_target_and_quadtree_in_tcf(tmp_path: Path) -> None:

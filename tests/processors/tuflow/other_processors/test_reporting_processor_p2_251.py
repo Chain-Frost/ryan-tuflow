@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import BaseProcessor
-from ryan_library.processors.tuflow.other_processors.SHmxProcessor import SHmxProcessor
+from ryan_tuflow.processors.tuflow.base_processor import BaseProcessor
+from ryan_tuflow.processors.tuflow.other_processors.SHmxProcessor import SHmxProcessor
 
 RUN = "EG02_013"
 KINDS = ("RLL_Q", "RLP_H", "RLR_Volmx", "SHmx")

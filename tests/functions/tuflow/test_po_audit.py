@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from shapely.geometry import LineString
 
-from ryan_library.functions.tuflow.po_audit import (
+from ryan_tuflow.functions.tuflow.po_audit import (
     AuditCriteria,
     AuditSnapshot,
     AuditSummary,
@@ -13,8 +13,8 @@ from ryan_library.functions.tuflow.po_audit import (
     sample_section,
     summarize_section,
 )
-from ryan_library.functions.tuflow.po_placement import VectorSample
-from ryan_library.functions.tuflow.po_section_trials import (
+from ryan_tuflow.functions.tuflow.po_placement import VectorSample
+from ryan_tuflow.functions.tuflow.po_section_trials import (
     SectionVariant,
     centreline_stations,
     compare_transects,

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ryan_library.processors.tuflow.maximums_1d.ccAProcessor import ccAProcessor
+from ryan_tuflow.processors.tuflow.maximums_1d.ccAProcessor import ccAProcessor
 
 
 def _create_minimal_cca_gpkg(path: Path) -> None:

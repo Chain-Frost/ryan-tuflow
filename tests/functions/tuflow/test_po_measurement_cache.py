@@ -13,8 +13,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from ryan_library.functions.tuflow import po_measurement_cache as cache
-from ryan_library.functions.tuflow.po_timeseries_checks import read_po_measurement
+from ryan_tuflow.functions.tuflow import po_measurement_cache as cache
+from ryan_tuflow.functions.tuflow.po_timeseries_checks import read_po_measurement
 
 PO = (
     "Run,Location,Flow,Flow,Flow,H\n"

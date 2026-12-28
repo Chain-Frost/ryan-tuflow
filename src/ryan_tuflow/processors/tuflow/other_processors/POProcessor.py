@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/other_processors/POProcessor.py
+# ryan_tuflow/processors/tuflow/other_processors/POProcessor.py
 """Processor for TUFLOW point output (``*_PO.csv``) timeseries files."""
 
 from __future__ import annotations

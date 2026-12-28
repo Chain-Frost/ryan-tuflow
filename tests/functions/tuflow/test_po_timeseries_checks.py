@@ -1,4 +1,4 @@
-"""Tests for ryan_library.functions.tuflow.po_timeseries_checks."""
+"""Tests for ryan_tuflow.functions.tuflow.po_timeseries_checks."""
 
 # Unit tests intentionally exercise the implementation helpers under test.
 # pyright: reportPrivateUsage=false
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ryan_library.functions.tuflow import po_timeseries_checks as ptc
+from ryan_tuflow.functions.tuflow import po_timeseries_checks as ptc
 
 
 class TestFilters:
@@ -192,7 +192,7 @@ class TestAnalysis:
         # but let's test a string that gives more details if possible, or mock the parser.
         from unittest.mock import patch
 
-        with patch("ryan_library.functions.tuflow.po_timeseries_checks.tsc.TuflowStringParser") as MockParser:
+        with patch("ryan_tuflow.functions.tuflow.po_timeseries_checks.tsc.TuflowStringParser") as MockParser:
             instance = MockParser.return_value
             instance.data_type = "PO"
             instance.raw_run_code = "Q100_2hr_001"

@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from ryan_library.classes.tuflow_string_classes import TuflowStringParser
+from ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser
 
 
 def result_type_from_parser(*, parser: TuflowStringParser, result_types: Sequence[str]) -> str | None:

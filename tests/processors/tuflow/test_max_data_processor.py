@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.max_data_processor import MaxDataProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.max_data_processor import MaxDataProcessor
 
 
 # Create a concrete subclass for testing since MaxDataProcessor is abstract
@@ -17,7 +17,7 @@ class ConcreteMaxDataProcessor(MaxDataProcessor):
 @pytest.fixture
 def mock_processor():
     file_path = Path("test_file.csv")
-    with patch("ryan_library.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
+    with patch("ryan_tuflow.processors.tuflow.base_processor.TuflowStringParser") as MockParser:
         # Setup mock parser
         mock_parser_instance = MockParser.return_value
         mock_parser_instance.data_type = "Cmx"
@@ -29,7 +29,7 @@ def mock_processor():
         mock_parser_instance.aep = None
 
         # Setup mock config loading
-        with patch("ryan_library.processors.tuflow.base_processor.Config.get_instance") as MockConfig:
+        with patch("ryan_tuflow.processors.tuflow.base_processor.Config.get_instance") as MockConfig:
             mock_config_instance = MockConfig.return_value
             mock_data_type_def = MagicMock()
             mock_data_type_def.output_columns = {}

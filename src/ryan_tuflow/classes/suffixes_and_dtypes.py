@@ -1,4 +1,4 @@
-# ryan_library/classes/suffixes_and_dtypes.py
+# ryan_tuflow/classes/suffixes_and_dtypes.py
 
 from __future__ import annotations
 
@@ -9,8 +9,7 @@ from threading import Lock
 from typing import Any, ClassVar, cast
 
 from loguru import logger
-
-from ..functions.engineering_units import is_known_unit
+from ryan_core.functions.engineering_units import is_known_unit
 
 
 def _empty_str_dict() -> dict[str, str]:

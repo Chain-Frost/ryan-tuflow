@@ -11,10 +11,10 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow import parquet_bundle
-from ryan_library.processors.tuflow.base_processor import BaseProcessor
-from ryan_library.processors.tuflow.other_processors.POProcessor import POProcessor
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow import parquet_bundle
+from ryan_tuflow.processors.tuflow.base_processor import BaseProcessor
+from ryan_tuflow.processors.tuflow.other_processors.POProcessor import POProcessor
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
 
 @pytest.fixture

@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import BaseProcessor
-from ryan_library.processors.tuflow.processor_collection import ProcessorCollection
+from ryan_tuflow.processors.tuflow.base_processor import BaseProcessor
+from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
 
 def test_copy() -> None:

@@ -1,7 +1,7 @@
 # Unit tests intentionally exercise implementation helpers.
 # pyright: reportPrivateUsage=false
 
-"""Unit tests for ryan_library.processors.tuflow.other_processors.RLLQmxProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -9,8 +9,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.other_processors.RLLQmxProcessor import RLLQmxProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor import RLLQmxProcessor
 
 
 class TestRLLQmxProcessor:
@@ -19,7 +19,7 @@ class TestRLLQmxProcessor:
     @pytest.fixture
     def mock_processor(self):
         """Create a mock RLLQmxProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = RLLQmxProcessor(Path("test_RLL_Qmx.csv"))
             processor.file_name = "test_RLL_Qmx.csv"
             processor.resolved_file_path = processor.file_path.resolve()
@@ -59,12 +59,12 @@ class TestRLLQmxProcessor:
         mock_processor._reshape_rll_qmx_data()
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.add_common_columns")
     @patch(
-        "ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.apply_output_transformations"
+        "ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.apply_output_transformations"
     )
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.validate_data")
     def test_process_success(
         self,
         mock_validate: MagicMock,
@@ -87,7 +87,7 @@ class TestRLLQmxProcessor:
         mock_read.assert_called_once()
         mock_add.assert_called_once()
 
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
     def test_process_read_failure(self, mock_read: MagicMock, mock_processor: MagicMock):
         """Test process aborts when read fails."""
         mock_read.return_value = ProcessorStatus.FAILURE
@@ -97,12 +97,12 @@ class TestRLLQmxProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.add_common_columns")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.add_common_columns")
     @patch(
-        "ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.apply_output_transformations"
+        "ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.apply_output_transformations"
     )
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.validate_data")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.validate_data")
     def test_process_validation_failure(
         self,
         mock_validate: MagicMock,
@@ -124,7 +124,7 @@ class TestRLLQmxProcessor:
         assert mock_processor.processed is False
         assert mock_processor.df.empty
 
-    @patch("ryan_library.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
+    @patch("ryan_tuflow.processors.tuflow.other_processors.RLLQmxProcessor.RLLQmxProcessor.read_maximums_csv")
     def test_process_exception(self, mock_read: MagicMock, mock_processor: MagicMock):
         """Test process handles exceptions."""
         mock_read.side_effect = Exception("Test Error")

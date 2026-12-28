@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.classes.suffixes_and_dtypes."""
+"""Unit tests for ryan_tuflow.classes.suffixes_and_dtypes."""
 
 # Unit tests intentionally exercise the implementation helpers under test.
 # pyright: reportPrivateUsage=false
@@ -6,7 +6,7 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from ryan_library.classes.suffixes_and_dtypes import (
+from ryan_tuflow.classes.suffixes_and_dtypes import (
     Config,
     DataTypeDefinition,
     ProcessingParts,
@@ -63,7 +63,7 @@ class TestConfig:
     def teardown_method(self):
         Config._instance = None
 
-    @patch("ryan_library.classes.suffixes_and_dtypes.ConfigLoader")
+    @patch("ryan_tuflow.classes.suffixes_and_dtypes.ConfigLoader")
     def test_load(self, mock_loader_cls: MagicMock):
         """Test loading configuration."""
         mock_loader = mock_loader_cls.return_value

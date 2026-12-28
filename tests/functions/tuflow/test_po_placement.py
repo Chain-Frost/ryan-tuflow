@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
-from ryan_library.functions.tuflow.po_placement import SamplingCriteria, VectorSample, place_section
+from ryan_tuflow.functions.tuflow.po_placement import SamplingCriteria, VectorSample, place_section
 
 CRITERIA = SamplingCriteria(6, 2, 2, 0.1, 0.01, 0.8, 0.8, 2, 2, 0.001)
 

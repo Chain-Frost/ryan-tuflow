@@ -1,4 +1,4 @@
-# ryan_library/processors/tuflow/timeseries_1d/QProcessor.py
+# ryan_tuflow/processors/tuflow/timeseries_1d/QProcessor.py
 
 from __future__ import annotations
 
@@ -25,6 +25,6 @@ class QProcessor(TimeSeriesProcessor):
 
         Returns:
             ProcessorStatus: Status flag following the shared convention used by
-            :class:`~ryan_library.processors.tuflow.base_processor.BaseProcessor`.
+            :class:`~ryan_tuflow.processors.tuflow.base_processor.BaseProcessor`.
         """
         return self._normalise_value_dataframe(value_column="Q")

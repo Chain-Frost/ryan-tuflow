@@ -13,8 +13,8 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from ryan_library.functions.tuflow.asc_to_asc_raster_operations import MeanValueMethod
-from ryan_library.functions.tuflow.asc_to_asc_runner import (
+from ryan_tuflow.functions.tuflow.asc_to_asc_raster_operations import MeanValueMethod
+from ryan_tuflow.functions.tuflow.asc_to_asc_runner import (
     RasterOperationJob,
     run_asc_to_asc_job,
     run_python_raster_job,

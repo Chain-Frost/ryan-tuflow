@@ -1,4 +1,4 @@
-"""Unit tests for ryan_library.processors.tuflow.timeseries_1d.QProcessor."""
+"""Unit tests for ryan_tuflow.processors.tuflow.timeseries_1d.QProcessor."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from ryan_library.processors.tuflow.base_processor import ProcessorStatus
-from ryan_library.processors.tuflow.timeseries_1d.QProcessor import QProcessor
+from ryan_tuflow.processors.tuflow.base_processor import ProcessorStatus
+from ryan_tuflow.processors.tuflow.timeseries_1d.QProcessor import QProcessor
 
 
 class TestQProcessor:
@@ -16,7 +16,7 @@ class TestQProcessor:
     @pytest.fixture
     def mock_processor(self):
         """Create a mock QProcessor with minimal setup."""
-        with patch("ryan_library.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
+        with patch("ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.__post_init__"):
             processor = QProcessor(Path("test_1d_Q.csv"))
             processor.file_name = "test_1d_Q.csv"
             processor.df = pd.DataFrame()
@@ -25,13 +25,13 @@ class TestQProcessor:
             processor.data_type = "Q"
             return processor
 
-    @patch("ryan_library.processors.tuflow.timeseries_1d.QProcessor.QProcessor._process_timeseries_pipeline")
+    @patch("ryan_tuflow.processors.tuflow.timeseries_1d.QProcessor.QProcessor._process_timeseries_pipeline")
     def test_process(self, mock_pipeline: MagicMock, mock_processor: MagicMock):
         """Test process method delegates correctly."""
         mock_processor.process()
         mock_pipeline.assert_called_once_with(data_type="Q")
 
-    @patch("ryan_library.processors.tuflow.timeseries_1d.QProcessor.QProcessor._normalise_value_dataframe")
+    @patch("ryan_tuflow.processors.tuflow.timeseries_1d.QProcessor.QProcessor._normalise_value_dataframe")
     def test_process_timeseries_raw_dataframe(self, mock_normalise: MagicMock, mock_processor: MagicMock):
         """Test process_timeseries_raw_dataframe delegates correctly."""
         mock_normalise.return_value = ProcessorStatus.SUCCESS
