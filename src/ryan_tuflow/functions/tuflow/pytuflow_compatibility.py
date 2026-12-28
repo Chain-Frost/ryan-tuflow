@@ -61,7 +61,7 @@ class CompatibilityStatus:
             return f"PyTUFLOW public batch validation available. {details}"
         return (
             f"PyTUFLOW input validation unavailable: {self.problem}. {details}. "
-            "Install the accepted repository wheel using "
+            "From the Ryan Tools checkout (Chain-Frost/ryan-tools), install its approved wheel with "
             "'python repo-scripts/install_latest_wheel.py' (normal mode), or "
             "'python -m pip install --force-reinstall --no-deps "
             "-r repo-scripts/pytuflow-requirement.txt' from the repository root. "
