@@ -127,6 +127,12 @@ jobs:
         with:
           name: ryan-tuflow-${{ github.sha }}
           path: ./dist
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-spatial
+          ref: ab02a74664c654e30b21363dcd7b481384f8acad
+          path: .bootstrap/spatial
+          persist-credentials: false
       - name: Install GDAL for Windows
         if: runner.os == 'Windows'
         working-directory: .support
@@ -146,9 +152,7 @@ jobs:
       - name: Check the installed distribution
         run: |
           wheels=(dist/*.whl)
-          # Temporary private Spatial dependency until first release.
-          echo '2ce76e02bbe8d6ca394161e7f5124b022b657fc691dfa8ac74420ae22507bc65  ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl' | sha256sum --check
-          python -m pip install ./.bootstrap/core ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl "${wheels[0]}[full]" pytest psutil
+          python -m pip install ./.bootstrap/core ./.bootstrap/spatial "${wheels[0]}[full]" pytest psutil
           python -m pip check
           python -I ci/smoke.py
       - name: Verify provider after resolution
@@ -182,6 +186,12 @@ jobs:
           sparse-checkout: |
             repo-scripts
             typings
+      - uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-spatial
+          ref: ab02a74664c654e30b21363dcd7b481384f8acad
+          path: .bootstrap/spatial
+          persist-credentials: false
       - name: Set up typing dependencies
         working-directory: .support
         run: |
@@ -190,9 +200,7 @@ jobs:
           python repo-scripts/vendor_pytuflow_wheel.py
           python -m pip install -c repo-scripts/ci-typing-constraints.txt -r repo-scripts/pytuflow-requirement.txt
       - run: |
-          # Temporary private Spatial dependency until first release.
-          echo '2ce76e02bbe8d6ca394161e7f5124b022b657fc691dfa8ac74420ae22507bc65  ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl' | sha256sum --check
-          python -m pip install -c "$GITHUB_WORKSPACE/.support/repo-scripts/ci-typing-constraints.txt" ./.bootstrap/core ci/bootstrap/ryan_spatial-26.12.28.1-py3-none-any.whl ".[full]"
+          python -m pip install -c "$GITHUB_WORKSPACE/.support/repo-scripts/ci-typing-constraints.txt" ./.bootstrap/core ./.bootstrap/spatial ".[full]"
           cp -r "$GITHUB_WORKSPACE/.support/typings" typings
           pyright --project ci/pyrightconfig.json
   hosted:

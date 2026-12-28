@@ -1,0 +1,83 @@
+name: Publish ryan-tuflow
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful main push CI run ID
+        required: true
+        type: string
+      ci_run_attempt:
+        description: Successful CI run attempt number
+        required: true
+        type: string
+      artifact_id:
+        description: Wheel artifact ID from that CI run
+        required: true
+        type: string
+      commit_sha:
+        description: Approved full commit SHA at main
+        required: true
+        type: string
+      wheel_sha256:
+        description: Approved SHA-256 digest of the wheel file
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: publish-ryan-tuflow
+  cancel-in-progress: false
+env:
+  CI_RUN_ID: ${{ inputs.ci_run_id }}
+  CI_RUN_ATTEMPT: ${{ inputs.ci_run_attempt }}
+  CI_ARTIFACT_ID: ${{ inputs.artifact_id }}
+  CANDIDATE_SHA: ${{ inputs.commit_sha }}
+  CANDIDATE_WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
+jobs:
+  validate:
+    name: Validate approved candidate
+    if: github.repository == 'Chain-Frost/ryan-tuflow' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Verify CI provenance and release policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
+          APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
+        run: python -I ci/release_candidate.py ryan-tuflow --preflight
+  publish:
+    name: Publish approved wheel
+    needs: validate
+    environment: pypi-ryan-tuflow
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Recheck approval and stage the exact wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
+          APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
+        run: python -I ci/release_candidate.py ryan-tuflow
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: false
