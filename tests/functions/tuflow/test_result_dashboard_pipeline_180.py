@@ -13,7 +13,6 @@ import pandas as pd
 import pytest
 from rich.console import Console
 from rich.text import Text
-from ryan_core.functions import live_dashboard as ld
 from ryan_core.functions.live_dashboard import LiveWorkflowDashboard
 from ryan_core.functions.loguru_helpers import LogQueue
 
@@ -72,7 +71,7 @@ def test_serial_dashboard_renders_each_file_and_final_counts_before_return(
     processed: list[Path] = []
 
     with (
-        patch.object(ld.time, "monotonic", return_value=1.0),
+        patch("ryan_core.functions.live_dashboard.time.monotonic", return_value=1.0),
         patch.object(common, "calculate_pool_size", return_value=pool_size),
         patch.object(common, "run_dashboard_workflow_report", side_effect=OSError("pool transport")) as pool_report,
         dashboard,
