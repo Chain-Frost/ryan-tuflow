@@ -53,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
           APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
-        run: python -I ci/release/validate_candidate.py ryan-tuflow --preflight
+        run: python -I ci/release_candidate.py ryan-tuflow --preflight
   publish:
     name: Publish approved wheel
     needs: validate
@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
           APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
-        run: python -I ci/release/validate_candidate.py ryan-tuflow
+        run: python -I ci/release_candidate.py ryan-tuflow
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist/

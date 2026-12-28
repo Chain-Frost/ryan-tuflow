@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+from shutil import which
 from typing import cast
 from zipfile import ZipFile
 
@@ -48,20 +49,24 @@ def require(condition: bool, reason: str) -> None:
 
 def object_data(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
-        raise TypeError("expected an object in GitHub response")
+        message = "expected an object in GitHub response"
+        raise TypeError(message)
     return cast(dict[str, object], value)
 
 
 def object_list(value: object) -> list[dict[str, object]]:
     if not isinstance(value, list):
-        raise TypeError("expected an array in GitHub response")
+        message = "expected an array in GitHub response"
+        raise TypeError(message)
     return [object_data(item) for item in cast(list[object], value)]
 
 
 def github(endpoint: str) -> bytes:
-    return subprocess.check_output(
-        ["gh", "api", *GITHUB_API_HEADERS, endpoint], timeout=120
-    )
+    cli = which("gh")
+    if cli is None:
+        message = "GitHub CLI is required"
+        raise FileNotFoundError(message)
+    return subprocess.check_output([str(Path(cli).resolve()), "api", *GITHUB_API_HEADERS, endpoint], timeout=120)
 
 
 def github_object(endpoint: str) -> dict[str, object]:
@@ -88,15 +93,9 @@ def approved_candidate(name: str, env: Mapping[str, str]) -> Candidate:
         },
         "unexpected release project",
     )
-    require(
-        env["GITHUB_REPOSITORY"].lower() == f"chain-frost/{name}", "wrong repository"
-    )
-    require(
-        env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "unexpected release trigger"
-    )
-    require(
-        env["GITHUB_REF"] == "refs/heads/main", "release must be dispatched from main"
-    )
+    require(env["GITHUB_REPOSITORY"].lower() == f"chain-frost/{name}", "wrong repository")
+    require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "unexpected release trigger")
+    require(env["GITHUB_REF"] == "refs/heads/main", "release must be dispatched from main")
     sha = env["CANDIDATE_SHA"]
     digest = env["CANDIDATE_WHEEL_SHA256"]
     require(re.fullmatch(r"[0-9a-f]{40}", sha) is not None, "invalid commit SHA")
@@ -118,8 +117,7 @@ def check_current_main(candidate: Candidate) -> None:
     endpoint = f"repos/{candidate.repository}/git/ref/heads/main"
     ref = github_object(endpoint)
     require(
-        ref.get("ref") == "refs/heads/main"
-        and object_data(ref.get("object")).get("sha") == candidate.sha,
+        ref.get("ref") == "refs/heads/main" and object_data(ref.get("object")).get("sha") == candidate.sha,
         "approved commit is no longer the main head",
     )
 
@@ -146,16 +144,12 @@ def check_run(candidate: Candidate) -> None:
 
 
 def approved_artifact_digest(candidate: Candidate) -> str:
-    jobs = github_object(
-        f"{candidate.run_endpoint}/attempts/{candidate.run_attempt}/jobs?per_page=100"
-    )
+    jobs = github_object(f"{candidate.run_endpoint}/attempts/{candidate.run_attempt}/jobs?per_page=100")
     records = object_list(jobs.get("jobs"))
     require(jobs.get("total_count") == len(records), "incomplete CI job list")
     hosted = [job for job in records if job.get("name") == "Hosted tests"]
     require(
-        len(hosted) == 1
-        and hosted[0].get("status") == "completed"
-        and hosted[0].get("conclusion") == "success",
+        len(hosted) == 1 and hosted[0].get("status") == "completed" and hosted[0].get("conclusion") == "success",
         "CI attempt did not pass Hosted tests",
     )
     name = f"{candidate.name}-{candidate.sha}"
@@ -171,20 +165,17 @@ def approved_artifact_digest(candidate: Candidate) -> str:
     )
     digest = selected[0].get("digest")
     if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-        raise ValueError("missing GitHub artifact ZIP digest")
+        message = "missing GitHub artifact ZIP digest"
+        raise ValueError(message)
     return digest.removeprefix("sha256:")
 
 
-def stage_wheel(
-    root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str
-) -> None:
+def stage_wheel(root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str) -> None:
     require(
         hashlib.sha256(artifact).hexdigest() == artifact_digest,
         "artifact ZIP digest mismatch",
     )
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
-        "project"
-    ]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     package = candidate.name.replace("-", "_")
     version = str(project["version"])
     require(
@@ -216,9 +207,7 @@ def main() -> None:
     check_current_main(candidate)
     check_run(candidate)
     digest = approved_artifact_digest(candidate)
-    payload = github(
-        f"repos/{candidate.repository}/actions/artifacts/{candidate.artifact_id}/zip"
-    )
+    payload = github(f"repos/{candidate.repository}/actions/artifacts/{candidate.artifact_id}/zip")
     stage_wheel(Path.cwd(), candidate, payload, digest)
     if args.preflight:
         subprocess.run(
