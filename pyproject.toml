@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "ryan-tuflow"
+version = "0.0.0.dev0"
+description = "TUFLOW result processing, file discovery, model inspection and cache support"
+readme = "README.md"
+license = "SUL-1.0"
+requires-python = ">=3.11"
+dependencies = ["ryan-engineering-core", "ryan-spatial", "numpy", "pandas", "loguru", "pyarrow", "psutil", "pyshp", "typing_extensions", "scipy", "pytuflow>=1.2", "rasterio", "shapely", "geopandas", "pyproj", "openpyxl", "requests", "rich", "tqdm"]
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.setuptools.package-data]
+"*" = ["*.json"]
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+markers = ["slow: optional longer-running integration checks"]
