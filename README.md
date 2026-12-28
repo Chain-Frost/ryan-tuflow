@@ -10,7 +10,7 @@ Use Python 3.11 or later. The CI runtime matrix covers Python 3.11, 3.13 and 3.1
 python -m pip install ryan-tuflow
 ```
 
-See [release 26.12.28.1 on PyPI](https://pypi.org/project/ryan-tuflow/26.12.28.1/) for release files and metadata.
+See [release 26.12.29.1 on PyPI](https://pypi.org/project/ryan-tuflow/26.12.29.1/) for release files and metadata.
 
 ```python
 from ryan_tuflow.processors.tuflow import POProcessor
@@ -41,6 +41,15 @@ matching GDAL native libraries and Python bindings. See the Windows bootstrap
 and Ubuntu `libgdal-dev` setup in the
 [CI workflow](.github/workflows/ryan-tuflow-ci.yml).
 
+The [raster operations](src/ryan_tuflow/functions/tuflow/asc_to_asc_raster_operations.py)
+support windowed calculations, per-input masks, NoData policies, and optional
+north-up normalization of compatible grids. The
+[raster runner](src/ryan_tuflow/functions/tuflow/asc_to_asc_runner.py) accepts
+per-process cache, chunk and thread limits and can report timings for each phase.
+Ensemble statistics can write original input provenance and source legends.
+See the [Ryan Tools operator guide](https://github.com/Chain-Frost/ryan-tools/blob/main/docs/ASC_TO_ASC_NATIVE_OPERATIONS.md)
+for scripts and multi-stage workflows.
+
 For optional native ASC-to-ASC parity checks on Windows, set
 `ASC_TO_ASC_EXE` to the path of the supported TUFLOW executable and run
 `python -m pytest -q tests/functions/tuflow/test_asc_to_asc_executable_parity.py`.
@@ -66,6 +75,14 @@ python repo-scripts/vendor_pytuflow_wheel.py --installed
 PyTUFLOW PR 17 merged into upstream `dev`. Qualify an upstream release with the
 capability, nested-storm and preflight checks before changing the approved wheel.
 
+## HPC timestep hotspot analysis
+
+Install the `raster` extra to use the [hourly GeoTIFF hotspot algorithms](src/ryan_tuflow/functions/tuflow/hourly_dt_hotspots.py)
+and the [XMDF vertex diagnostics](src/ryan_tuflow/functions/tuflow/xmdf_hotspots.py). The XMDF reader also requires the
+approved PyTUFLOW wheel. It selects stored per-dataset timestamps and rejects a temporal dataset when the driver maps
+it to an extrema group. With the affected decoder, temporal minimum-dt export remains blocked when both temporal and
+final groups are present. See [PyTUFLOW #75](https://github.com/Chain-Frost/PyTuflow/issues/75).
+
 ## Install offline
 
 Put the selected wheel and its Python dependencies for your platform and
@@ -73,11 +90,11 @@ Python version in `wheelhouse`. Provision any native or separately managed
 requirements for the features you use.
 
 ```console
-python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==26.12.28.1"
+python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==26.12.29.1"
 ```
 
 Add an extra inside the package requirement when needed, for example
-`ryan-tuflow[full]==26.12.28.1`.
+`ryan-tuflow[full]==26.12.29.1`.
 
 ## API and development
 
