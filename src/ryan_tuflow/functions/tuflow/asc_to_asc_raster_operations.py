@@ -374,13 +374,15 @@ def _record_inputs(
     timings.gdal_threads = options.threads
 
 
-def _needs_independent_mask(dataset: _RasterDataset) -> bool:
-    """Only skip masks whose flags prove that the numeric validity test covers them."""
+def _needs_mask_read(dataset: _RasterDataset, *, coverage_only: bool = False) -> bool:
+    """Distinguish unknown coverage from dry cells when computing wet/dry transitions."""
     flags = cast("tuple[list[MaskFlags], ...] | None", getattr(dataset, "mask_flag_enums", None))
     if not flags:
         return True
     band_flags = set(flags[0])
     # GDAL can mask values close to a floating sentinel even when exact equality fails.
+    if coverage_only and band_flags == {MaskFlags.nodata}:
+        return False
     return band_flags != {MaskFlags.all_valid}
 
 
@@ -632,7 +634,7 @@ def compute_max(
             _, datasets = _open_inputs(
                 stack, input_files, normalize_raster_row_direction=normalize_raster_row_direction
             )
-            mask_reads = [_needs_independent_mask(dataset) for dataset in datasets]
+            mask_reads = [_needs_mask_read(dataset) for dataset in datasets]
             _record_inputs(datasets, options, measured)
             profile, output_nodata = _output_profile(datasets[0], extra_args, threads=options.threads_text)
             destination, dtype, output_nodata = _open_value_output(stack, temporary_path, profile, output_nodata)
@@ -705,7 +707,7 @@ def compute_diff(
             _, datasets = _open_inputs(
                 stack, [file1, file2], normalize_raster_row_direction=normalize_raster_row_direction
             )
-            masked_sources = [dataset for dataset in datasets if _needs_independent_mask(dataset)]
+            masked_sources = [dataset for dataset in datasets if _needs_mask_read(dataset, coverage_only=True)]
             _record_inputs(datasets, options, measured)
             first, second = datasets
             profile, output_nodata = _output_profile(first, extra_args, threads=options.threads_text)
@@ -1327,7 +1329,7 @@ def compute_stat(
                 source_destination = stack.enter_context(
                     closing(_open_raster(temporary_source_path, "w", source_profile))
                 )
-            mask_reads = [_needs_independent_mask(dataset) for dataset in datasets]
+            mask_reads = [_needs_mask_read(dataset) for dataset in datasets]
             ensemble = not is_extremum and (selection is not None or normalized_stat == "median_arithmetic")
             if is_extremum:
                 pixel_bytes = 96
