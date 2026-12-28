@@ -7,7 +7,7 @@ TUFLOW result processing, file discovery, model inspection and cache support. Th
 With Python 3.11–3.15, place the five trial wheels and their third-party dependencies in a local wheelhouse. Select only the features you need. Ryan Tools selects all package-managed features.
 
 ```console
-python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==0.0.0.dev0"
+python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow==26.12.28.1"
 ```
 
 ```python
@@ -15,14 +15,14 @@ from ryan_tuflow.processors.tuflow import POProcessor
 assert POProcessor.__name__ == 'POProcessor'
 ```
 
-The base dependencies are ryan-core[dataframe]==0.0.0.dev0, loguru, numpy, pandas, pyshp, typing_extensions>=4.12. Install `ryan-tuflow[full]` for all package-managed profiles.
+The base dependencies are ryan-core[dataframe]==26.12.28.1, loguru, numpy, pandas, pyshp, typing_extensions>=4.12. Install `ryan-tuflow[full]` for all package-managed profiles.
 
 | Profile | Requirements |
 |---|---|
-| `dashboard` | `ryan-core[dashboard]==0.0.0.dev0` |
+| `dashboard` | `ryan-core[dashboard]==26.12.28.1` |
 | `process` | `psutil` |
 | `parquet` | `pyarrow` |
-| `raster` | `ryan-spatial[raster]==0.0.0.dev0`, `affine`, `fiona`, `rasterio`, `scipy` |
+| `raster` | `ryan-spatial[raster]==26.12.28.1`, `affine`, `fiona`, `rasterio`, `scipy` |
 | `geometry` | `pyproj`, `shapely>=2` |
 | `excel` | `openpyxl` |
 | `full` | `ryan-tuflow[dashboard,process,parquet,raster,geometry,excel]` |

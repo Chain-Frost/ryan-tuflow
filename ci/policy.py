@@ -16,6 +16,16 @@ def require(condition: bool, reason: str) -> None:
         raise ValueError(reason)
 
 
+def check_notices(root: Path, payload: ZipFile, info: str) -> None:
+    for notice in ("LICENSE", "NOTICES.md"):
+        member = f"{info}licenses/{notice}"
+        require(member in payload.namelist(), f"missing {notice}")
+        require(
+            payload.read(member) == (root / notice).read_bytes(),
+            f"incorrect {notice}",
+        )
+
+
 def check(root: Path, name: str, *, wheel: bool, release: bool) -> None:
     """Check declarations and payload without importing or executing wheel contents."""
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -71,10 +81,7 @@ def check(root: Path, name: str, *, wheel: bool, release: bool) -> None:
                 "unexpected resource",
             )
         require(f"{package}/py.typed" in paths, "missing wheel typing marker")
-        require(
-            any(path.startswith(info + "licenses/") for path in paths),
-            "missing license",
-        )
+        check_notices(root, payload, info)
         if name == "ryan-tuflow":
             require(
                 f"{package}/classes/tuflow_results_validation_and_datatypes.json" in paths,

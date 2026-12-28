@@ -1,15 +1,16 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "ryan-tuflow"
-version = "0.0.0.dev0"
+version = "26.12.28.1"
 description = "TUFLOW result processing, file discovery, model inspection and cache support"
 readme = "README.md"
 license = "SUL-1.0"
+license-files = ["LICENSE", "NOTICES.md"]
 requires-python = ">=3.11"
 dependencies = [
-  "ryan-core[dataframe]==0.0.0.dev0",
+  "ryan-core[dataframe]==26.12.28.1",
   "loguru",
   "numpy",
   "pandas",
@@ -19,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dashboard = [
-  "ryan-core[dashboard]==0.0.0.dev0",
+  "ryan-core[dashboard]==26.12.28.1",
 ]
 process = [
   "psutil",
@@ -28,7 +29,7 @@ parquet = [
   "pyarrow",
 ]
 raster = [
-  "ryan-spatial[raster]==0.0.0.dev0",
+  "ryan-spatial[raster]==26.12.28.1",
   "affine",
   "fiona",
   "rasterio",
