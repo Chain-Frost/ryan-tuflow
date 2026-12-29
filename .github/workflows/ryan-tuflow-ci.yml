@@ -162,6 +162,22 @@ jobs:
         run: python -m pytest -q -rs tests/test_po_vector_reader.py
       - name: Test remaining installed modules
         run: python -m pytest -q tests --ignore=tests/test_po_vector_reader.py
+      - name: Fetch reviewed Ryan Tools compatibility probe
+        if: runner.os == 'Windows' && matrix.python == '3.11'
+        uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-tools
+          ref: cc9b7dd95804d63998c4b0ccee2d4584802f547e
+          path: .consumer
+          persist-credentials: false
+          sparse-checkout: repo-scripts/migration
+      - name: Exercise the installed candidate through published Ryan Tools
+        if: runner.os == 'Windows' && matrix.python == '3.11'
+        run: |
+          # Run last so the consumer cannot supply dependencies to the owner tests.
+          python -m pip install --only-binary=:all: loguru
+          python -m pip install --only-binary=:all: --no-deps ryan-tools
+          python -I .consumer/repo-scripts/migration/check_candidate.py ryan-tuflow dist/*.whl
   typing:
     name: Strict typing
     runs-on: windows-latest
