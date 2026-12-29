@@ -153,7 +153,11 @@ jobs:
       - name: Verify provider after resolution
         working-directory: .support
         run: python repo-scripts/vendor_pytuflow_wheel.py --installed
-      - run: python -m pytest -q tests
+      # On Windows GDAL and h5py may load incompatible HDF5 DLLs in one process.
+      - name: Test XMDF reader in a fresh process
+        run: python -m pytest -q -rs tests/test_po_vector_reader.py
+      - name: Test remaining installed modules
+        run: python -m pytest -q tests --ignore=tests/test_po_vector_reader.py
   typing:
     name: Strict typing
     runs-on: windows-latest
