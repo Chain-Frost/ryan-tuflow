@@ -113,6 +113,21 @@ jobs:
         with:
           name: ryan-tuflow-${{ github.sha }}
           path: ./dist
+      - name: Fetch pinned TLF and POMM examples for installed tests
+        uses: actions/checkout@v6
+        with:
+          repository: Chain-Frost/ryan-tools-test-data
+          ref: b7fca6986abb870564452c6ed8f886461e2e8a10
+          path: .fixtures
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tuflow/pomm_run_codes.json
+            /tuflow/tutorials/*/results/*_POMM.csv
+            /tuflow/tutorials/Module_01/runs/log/M01_5m_001*.tlf
+            /tuflow/tutorials/Module_07/runs/log/M07_5m_001*.tlf
+            /tuflow/tutorials/Module_11/runs/log/M11_5m_00[12]*.tlf
+            /tuflow/TUFLOW_Example_Model_Dataset/log/EG06_004*.tlf
       - name: Install GDAL for Windows
         if: runner.os == 'Windows'
         working-directory: .support
