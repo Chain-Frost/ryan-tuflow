@@ -10,7 +10,7 @@ license = "SUL-1.0"
 license-files = ["LICENSE", "NOTICES.md"]
 requires-python = ">=3.11"
 dependencies = [
-  "ryan-core[dataframe]==26.12.28.1",
+  "ryan-core[dataframe]>=26.12.28.1",
   "loguru",
   "numpy",
   "pandas",
@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dashboard = [
-  "ryan-core[dashboard]==26.12.28.1",
+  "ryan-core[dashboard]>=26.12.28.1",
 ]
 process = [
   "psutil",
@@ -29,7 +29,7 @@ parquet = [
   "pyarrow",
 ]
 raster = [
-  "ryan-spatial[raster]==26.12.29.1",
+  "ryan-spatial[raster]>=26.12.29.1",
   "affine",
   "fiona",
   "psutil",
