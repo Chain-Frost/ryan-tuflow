@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 import rasterio
-from rasterio.transform import from_origin
+from affine import Affine
 from rasterio.windows import Window
 from ryan_core.functions import ensemble_settings as params
 
@@ -71,7 +71,7 @@ def _write_raster(
             count=1,
             dtype=dtype,
             crs="EPSG:28350" if driver == "GTiff" else None,
-            transform=from_origin(300000, 7500000, 1, 1),
+            transform=Affine(1, 0, 300000, 0, -1, 7500000),
             nodata=nodata,
         ),
     )
@@ -119,7 +119,7 @@ def _assert_value_output(path: Path, expected: list[list[float]], masks: list[li
         np.testing.assert_equal(source.nodata, nodata)
         np.testing.assert_array_equal(source.read(1), expected)
         np.testing.assert_array_equal(source.read_masks(1), masks)
-        assert source.transform == from_origin(300000, 7500000, 1, 1)
+        assert source.transform == Affine(1, 0, 300000, 0, -1, 7500000)
         assert str(source.crs) == "EPSG:28350"
     finally:
         source.close()
@@ -638,7 +638,7 @@ def test_flattened_source_raster_uses_effective_lossless_compression(tmp_path: P
                 height=size,
                 count=1,
                 dtype="float32",
-                transform=from_origin(0.0, float(size), 1.0, 1.0),
+                transform=Affine(1.0, 0, 0.0, 0, -1.0, float(size)),
                 nodata=NODATA,
             ),
         )
