@@ -53,20 +53,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Stamp the main CI wheel version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: python -I ci/auto_release.py "$GITHUB_RUN_NUMBER" --ci
-      - run: |
-          python -m pip install build twine
-          python -m build --wheel
-          python -m twine check --strict dist/*
-          python ci/policy.py ryan-tuflow --wheel
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ryan-tuflow-${{ github.sha }}-${{ github.run_id }}
-          path: ./dist/*.whl
-          if-no-files-found: error
-          overwrite: true
+      - uses: Chain-Frost/ryan-tools/.github/actions/specialist-wheel@cfc005fc9666f104c13612895620a5b3c3fd35c3
   minimum:
     name: Installed import
     runs-on: ubuntu-latest
@@ -157,27 +144,9 @@ jobs:
       - name: Verify provider after resolution
         working-directory: .support
         run: python repo-scripts/vendor_pytuflow_wheel.py --installed
-      # On Windows GDAL and h5py may load incompatible HDF5 DLLs in one process.
-      - name: Test XMDF reader in a fresh process
-        run: python -m pytest -q -rs tests/test_po_vector_reader.py
-      - name: Test remaining installed modules
-        run: python -m pytest -q tests --ignore=tests/test_po_vector_reader.py
-      - name: Fetch reviewed Ryan Tools compatibility probe
-        if: runner.os == 'Windows' && matrix.python == '3.11'
-        uses: actions/checkout@v6
+      - uses: Chain-Frost/ryan-tools/.github/actions/specialist-runtime@cfc005fc9666f104c13612895620a5b3c3fd35c3
         with:
-          repository: Chain-Frost/ryan-tools
-          ref: cc9b7dd95804d63998c4b0ccee2d4584802f547e
-          path: .consumer
-          persist-credentials: false
-          sparse-checkout: repo-scripts/migration
-      - name: Exercise the installed candidate through published Ryan Tools
-        if: runner.os == 'Windows' && matrix.python == '3.11'
-        run: |
-          # Run last so the consumer cannot supply dependencies to the owner tests.
-          python -m pip install --only-binary=:all: loguru
-          python -m pip install --only-binary=:all: --no-deps ryan-tools
-          python -I .consumer/repo-scripts/migration/check_candidate.py ryan-tuflow dist/*.whl
+          python: ${{ matrix.python }}
   typing:
     name: Strict typing
     runs-on: windows-latest

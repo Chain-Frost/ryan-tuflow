@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import os
 from pathlib import Path
 from typing import Protocol, cast
@@ -47,18 +48,22 @@ def asc_to_asc_executable() -> Path:
     """Use an explicit executable override or the conventional local installation."""
     configured: str | None = os.environ.get("ASC_TO_ASC_EXE")
     if configured is None:
+        if os.environ.get("RYAN_REQUIRE_ASC") == "1":
+            pytest.fail("Supply ASC_TO_ASC_EXE for the requested reference replay")
         if DEFAULT_ASC_TO_ASC_EXE.is_file():
             return DEFAULT_ASC_TO_ASC_EXE.resolve()
         pytest.skip("Default ASC_to_ASC executable not found; set ASC_TO_ASC_EXE to run executable parity tests")
     executable: Path = Path(configured).expanduser().resolve()
     if not executable.is_file():
         pytest.fail(f"ASC_TO_ASC_EXE does not identify a file: {executable}")
+    with executable.open("rb") as source:
+        print(f"ASC_to_ASC {executable.name} sha256={hashlib.file_digest(source, 'sha256').hexdigest()}")
     return executable
 
 
-@pytest.fixture
-def parity_inputs(tmp_path: Path) -> tuple[Path, ...]:
-    """Create clean, aligned, all-valid inputs with deterministic selections."""
+@pytest.fixture(params=["clean", "masked_ties"])
+def parity_inputs(tmp_path: Path, request: pytest.FixtureRequest) -> tuple[Path, ...]:
+    """Exercise complete grids and all-source NoData alongside an exact three-way tie."""
     input_directory: Path = tmp_path / "inputs"
     input_directory.mkdir()
     arrays = (
@@ -66,6 +71,10 @@ def parity_inputs(tmp_path: Path) -> tuple[Path, ...]:
         np.asarray([[4.0, 3.0, 7.0, 6.0], [5.0, 2.0, 10.0, 8.0]], dtype=np.float32),
         np.asarray([[11.0, 9.0, 3.0, 10.0], [9.0, 6.0, 2.0, 4.0]], dtype=np.float32),
     )
+    if request.param == "masked_ties":
+        for array in arrays:
+            array[0, 0] = NODATA
+            array[1, 3] = 6.0
     paths: list[Path] = []
     for index, array in enumerate(arrays, start=1):
         path: Path = input_directory / f"source_{index}.tif"
