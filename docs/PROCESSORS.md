@@ -53,12 +53,39 @@ evidence separate and preserve the exact `Type` string. For example,
 `expected_unit("Value", measurement="V")` returns `"m/s"` for PO.
 Unknown labels return `None`. These lookups leave values unchanged.
 
-Supported explicit time declarations are stored in `source_column_units`
-and carried once per source in the Parquet manifest. A bare `Time` header
-leaves the source unit undeclared. Reject known non-hour or unsupported explicit
-time declarations. Keep combined-frame unit claims scoped to the source evidence.
-Preserve processing identity and source fingerprints. A change to the registry
-digest invalidates old snapshots through the existing cache identity rules.
+### Source declarations
+
+The readers support the following optional annotations. Ordinary TUFLOW
+files may omit them entirely. These examples describe accepted inputs and
+do not imply that all solver versions emit units.
+
+| Input | Example | Recorded evidence |
+| --- | --- | --- |
+| Model time | `Time (hr)` | `source_column_units["Time"] == "hr"` |
+| PO measurement row | `Flow (m3/s)` | `source_measurement_units["Flow"] == "m3/s"` for Type `Flow` |
+| 1D channel header | `Q (cms) 001 [Run]` | `source_column_units["Q"] == "cms"` for channel `001` |
+| 1D water level | `H (m) C1.1 [Run]` | `source_column_units["US_H"] == "m"` for the upstream end |
+| ccA GeoPackage | `Area_Max (m2)` or `Area_Max [m2]` in `gpkg_data_columns.title` | `source_column_units["Area_Max"] == "m2"` |
+
+For 1D Q, V and H, only a known unit immediately after the type prefix
+and before the channel ID is an annotation. Other parenthesised text can
+be part of an ID. Bracketed CSV run labels, PO location names and map CRS
+units provide no hydraulic unit evidence. GeoPackage titles must name
+the corresponding attribute on the selected layer. The ccA expectations
+follow the SI quantities in the [TUFLOW manual, section 15.2.3](https://docs.tuflow.com/classic-hpc/manual/2026.3/13-Viewing-and-PostProcessing.html).
+
+Each declaration must match its registered quantity and scale. For example,
+`m³/s` and `m3/s` agree. A discharge labelled `L/s` or `m/s` fails processing.
+Ambiguous annotations that collapse distinct series identifiers fail processing.
+Values are never rescaled. Bare headers leave units unknown. When several
+input fields supply the same output column or PO type, retain the first
+equivalent spelling only if all those fields declare a unit. Validate
+declarations even on channels or locations omitted by selection.
+
+Read both maps on the source processor. Collection methods recheck the
+participating declarations before combining frames. Parquet stores both
+maps once per source and checks them again on replay. The registry and
+processing digests invalidate snapshots created under earlier rules.
 
 ## Implement and validate the lifecycle
 

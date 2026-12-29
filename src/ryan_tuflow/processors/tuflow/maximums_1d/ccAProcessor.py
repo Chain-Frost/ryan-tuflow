@@ -1,6 +1,7 @@
 # ryan_tuflow/processors/tuflow/maximums_1d/ccAProcessor.py
 
 __lazy_modules__ = ["pandas"]
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -13,9 +14,10 @@ from typing import ClassVar
 import pandas as pd
 import shapefile
 from loguru import logger
-from pandas import DataFrame
 
 from ..base_processor import BaseProcessor
+
+_UNIT_TITLE = re.compile(r"(?P<column>.+?)\s*(?:\((?P<parenthesized>[^()]+)\)|\[(?P<bracketed>[^\[\]]+)\])")
 
 
 class ccAProcessor(BaseProcessor):
@@ -83,8 +85,8 @@ class ccAProcessor(BaseProcessor):
             self.df = pd.DataFrame()
             return
 
-    def _normalize_column_names(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Rename truncated or variant columns so downstream config matches."""
+    def _column_renames(self, df: pd.DataFrame) -> dict[str, str]:
+        """Map truncated or variant columns to their output names."""
         rename_map: dict[str, str] = {}
         for source, target in self._COLUMN_RENAMES.items():
             if source in df.columns and target not in df.columns:
@@ -94,8 +96,7 @@ class ccAProcessor(BaseProcessor):
                 rename_map[truncated] = full
         if rename_map:
             logger.debug("{}: Renaming columns for consistency: {}", self.file_name, rename_map)
-            df = df.rename(columns=rename_map)
-        return df
+        return rename_map
 
     def process_dbf(self) -> pd.DataFrame:
         """Process a DBF CCA file.
@@ -111,7 +112,9 @@ class ccAProcessor(BaseProcessor):
                 fieldnames: list[str] = [field[0] for field in sf.fields[1:]]
                 cca_data = pd.DataFrame(records, columns=fieldnames)
                 # Normalise column names so downstream configuration and validation align
-                cca_data: DataFrame = self._normalize_column_names(df=cca_data)
+                renames = self._column_renames(cca_data)
+                if renames:
+                    cca_data = cca_data.rename(columns=renames)
             logger.debug("Processed DBF CCA DataFrame head:\n{}", cca_data.head())
             return cca_data
         except Exception as e:
@@ -227,8 +230,59 @@ class ccAProcessor(BaseProcessor):
         """Quote a schema-provided SQLite identifier, including embedded quotes."""
         return '"' + value.replace('"', '""') + '"'
 
+    def _record_gpkg_units(
+        self, conn: sqlite3.Connection, layer_name: str, value_cols: list[str], renames: dict[str, str]
+    ) -> None:
+        """Read explicit unit suffixes on matching ccA column titles in the optional schema extension."""
+        schema_extension = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'gpkg_data_columns' AND type IN ('table', 'view')"
+        ).fetchone()
+        if schema_extension is None:
+            return
+
+        titles = conn.execute(
+            "SELECT column_name, title FROM gpkg_data_columns WHERE table_name = ? ORDER BY column_name, title",
+            (layer_name,),
+        ).fetchall()
+        for column, title in titles:
+            if not isinstance(column, str) or column not in value_cols or not isinstance(title, str):
+                continue
+            canonical = renames.get(column, column)
+            if self.expected_unit(canonical) is None:
+                continue
+            match = _UNIT_TITLE.fullmatch(title.strip())
+            if match is not None and match["column"] in {column, canonical}:
+                unit = match["parenthesized"] or match["bracketed"]
+                self.record_source_unit(canonical, unit.strip())
+
+    def _read_gpkg_attributes(self, conn: sqlite3.Connection, layer_name: str, value_cols: list[str]) -> pd.DataFrame:
+        columns_sql = ", ".join(self._quote_identifier(col) for col in value_cols)
+        select_sql = f"SELECT {columns_sql} FROM {self._quote_identifier(layer_name)}"  # noqa: S608
+        cur = conn.execute(select_sql)
+        cca_data = pd.DataFrame(cur.fetchall(), columns=[column[0] for column in cur.description])
+        renames = self._column_renames(cca_data)
+        if renames:
+            cca_data = cca_data.rename(columns=renames)
+        if "Chan ID" not in cca_data.columns:
+            logger.error(
+                "process_gpkg: ccA layer {} in {} lacks required channel identifier", layer_name, self.file_path
+            )
+            return pd.DataFrame()
+        try:
+            self._record_gpkg_units(conn, layer_name, value_cols, renames)
+        except ValueError as exc:
+            self.source_column_units.clear()
+            self.input_health = "INVALID"
+            logger.error("process_gpkg: Invalid ccA units for layer {} in {}: {}", layer_name, self.file_path, exc)
+            return pd.DataFrame()
+
+        # As with DBF sources, the configured dtype conversion applies to whichever optional attributes are present.
+        logger.debug("process_gpkg: Read {} ccA records from {}", len(cca_data), self.file_path)
+        return cca_data
+
     def process_gpkg(self) -> pd.DataFrame:
         """Read one unambiguous ccA layer from a consistent committed, read-only SQLite snapshot."""
+        self.source_column_units.clear()
         path = self.file_path
         if not path.is_file():
             logger.error("process_gpkg: GeoPackage does not exist or is not a file: {}", path)
@@ -293,10 +347,7 @@ class ccAProcessor(BaseProcessor):
                 logger.error("process_gpkg: No ccA attribute columns in {} ({})", path, layer_name)
                 return pd.DataFrame()
 
-            columns_sql = ", ".join(self._quote_identifier(col) for col in value_cols)
-            select_sql = f"SELECT {columns_sql} FROM {self._quote_identifier(layer_name)}"  # noqa: S608
-            cur = conn.execute(select_sql)
-            cca_data = pd.DataFrame(cur.fetchall(), columns=[column[0] for column in cur.description])
+            return self._read_gpkg_attributes(conn, layer_name, value_cols)
         except sqlite3.Error as exc:
             logger.error("process_gpkg: Unable to read consistent ccA snapshot from {}: {}", path, exc)
             return pd.DataFrame()
@@ -305,13 +356,3 @@ class ccAProcessor(BaseProcessor):
                 conn.close()
             finally:
                 owned.close()
-
-        cca_data = self._normalize_column_names(cca_data)
-        if "Chan ID" not in cca_data.columns:
-            logger.error("process_gpkg: ccA layer {} in {} lacks required channel identifier", layer_name, path)
-            return pd.DataFrame()
-
-        # The other output_columns are optional, just as for the DBF path: the
-        # configured dtype conversion applies to whatever attributes are present.
-        logger.debug("process_gpkg: Read {} ccA records from {}", len(cca_data), path)
-        return cca_data
