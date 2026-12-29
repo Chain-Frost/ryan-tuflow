@@ -2,6 +2,10 @@
 
 Discovery and processing of TUFLOW results, model inspection, reporting and caches.
 
+[Install](#install-from-pypi) · [Example](#inspect-tuflow-model-settings) ·
+[Extras](#optional-features) · [Offline install](#install-offline) ·
+[Validation and related projects](#validation-and-related-projects)
+
 ## Install from PyPI
 
 Use Python 3.11 or later. The CI runtime matrix covers Python 3.11, 3.13 and 3.15.
@@ -10,13 +14,23 @@ Use Python 3.11 or later. The CI runtime matrix covers Python 3.11, 3.13 and 3.1
 python -m pip install ryan-tuflow
 ```
 
-See [release 26.12.29.1 on PyPI](https://pypi.org/project/ryan-tuflow/26.12.29.1/) for release files and metadata.
+See [ryan-tuflow on PyPI](https://pypi.org/project/ryan-tuflow/) for release files and metadata.
+
+## Inspect TUFLOW model settings
 
 ```python
-from ryan_tuflow.processors.tuflow import POProcessor
+from pathlib import Path
 
-assert POProcessor.__name__ == "POProcessor"
+from ryan_tuflow.functions.tuflow.model_features import inspect_model_features
+
+features = inspect_model_features(Path("model.tcf"))
+print(features.sgs, features.target_distance, features.quadtree)
 ```
+
+This read-only inspection reports literal SGS and Quadtree settings from a
+TCF and its plain `Read File` includes. The target distance is in the model's
+distance units. Check the solver TLF for the effective settings, especially
+when the advisory reports conditional or unavailable values.
 
 ## Optional features
 
@@ -54,7 +68,9 @@ For optional native ASC-to-ASC parity checks on Windows, set
 `ASC_TO_ASC_EXE` to the path of the supported TUFLOW executable and run
 `python -m pytest -q tests/functions/tuflow/test_asc_to_asc_executable_parity.py`.
 The test looks for a default installation when the variable is unset, and skips
-when it cannot find the executable.
+when it cannot find the executable. Use the
+[ASC-to-ASC acceptance profile](AGENTS.md#asc_to_asc-acceptance-profile)
+to require and record native results.
 
 ## Approved PyTUFLOW integration
 
@@ -96,9 +112,15 @@ python -m pip install --no-index --find-links ./wheelhouse "ryan-tuflow"
 Add an extra inside the package requirement when needed, for example
 `ryan-tuflow[full]`.
 
-## API and development
+## Validation and related projects
 
-This repository owns TUFLOW result readers, the processor registry and model-specific raster logic. See [processor development](docs/PROCESSORS.md) for implementation guidance. The [source API](src/ryan_tuflow/processors/tuflow) uses the `ryan_tuflow` namespace.
+This repository owns TUFLOW result readers, the processor registry and
+model-specific raster logic. See [processor development](docs/PROCESSORS.md)
+for supported formats and implementation guidance. When comparing results,
+retain the source files and confirm the flow, level and time units.
+[ryan-spatial](https://github.com/Chain-Frost/ryan-spatial) owns general geospatial
+operations. [PMP Toolkit](https://github.com/Chain-Frost/pmp-toolkit/blob/main/docs/MODEL_EXPORTS.md)
+documents gross PMP rainfall inputs for TUFLOW and their applicability limits.
 [Ryan Tools](https://github.com/Chain-Frost/ryan-tools) owns full workflows, scripts, MCP integration and
 legacy import compatibility. See the [compatibility map](https://github.com/Chain-Frost/ryan-tools/blob/main/repo-scripts/migration/compatibility-map.tsv)
 for existing imports and their owners.
