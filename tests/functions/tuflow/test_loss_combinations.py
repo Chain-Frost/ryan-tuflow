@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 import pytest
+
 from ryan_tuflow.functions.tuflow.loss_combinations import (
     AssignmentPairEvidence,
     CellAssignment,
