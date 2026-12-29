@@ -359,6 +359,18 @@
       "pTime_Sur": "float",
       "TFirst_Sur": "float"
     },
+    "expected_column_units": {
+      "pFull_Max": "%",
+      "pTime_Full": "%",
+      "Area_Max": "m²",
+      "Area_Culv": "m²",
+      "Dur_Full": "h",
+      "Dur_10pFull": "h",
+      "Sur_CD": "m",
+      "Dur_Sur": "h",
+      "pTime_Sur": "%",
+      "TFirst_Sur": "h"
+    },
     "processingParts": {
       "dataformat": "ccA",
       "module": "maximums_1d",

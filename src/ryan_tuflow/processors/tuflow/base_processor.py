@@ -89,6 +89,7 @@ class BaseProcessor(ABC):
     )
     # Explicit source declarations only; no units inferred from the SI schema.
     source_column_units: dict[str, str] = field(init=False, default_factory=lambda: cast("dict[str, str]", {}))
+    source_measurement_units: dict[str, str] = field(init=False, default_factory=lambda: cast("dict[str, str]", {}))
     include_path_columns: bool = field(default=True, repr=False)
     applied_location_filter: frozenset[str] | None = field(default=None, init=False, repr=False)
     applied_entity_filter: frozenset[str] | None = field(default=None, init=False, repr=False)
@@ -132,17 +133,50 @@ class BaseProcessor(ABC):
         self._load_configuration()
         self.entity_filter = self.normalize_locations(locations=self.entity_filter)
 
+    @staticmethod
+    def _time_header_unit(header: str) -> str | None:
+        match = re.fullmatch(r"Time\s*\(([^()]+)\)", header.strip(), flags=re.IGNORECASE)
+        return match.group(1).strip() if match else None
+
     def _record_time_header_unit(self, *headers: str) -> None:
-        """Retain explicitly declared model-hour labels; reject incompatible scales."""
+        """Retain explicitly declared model-hour labels and reject incompatible scales."""
         for header in headers:
-            match = re.fullmatch(r"Time\s*\(([^()]+)\)", header.strip(), flags=re.IGNORECASE)
-            if match is None:
+            unit = self._time_header_unit(header)
+            if unit is None:
                 continue
-            unit = match.group(1).strip()
-            if not Quantity(1, unit).matches_unit("h"):
+            try:
+                self.record_source_unit("Time", unit)
+            except ValueError as exc:
                 msg = f"{self.file_name}: Unsupported time declaration {header!r}; expected model hours."
-                raise DataValidationError(msg)
-            self.source_column_units.setdefault("Time", unit)
+                raise DataValidationError(msg) from exc
+
+    def record_source_unit(self, column: str, unit: str, *, measurement: str | None = None) -> None:
+        """Check each declaration before retaining the first spelling for its quantity."""
+        expected = self.expected_unit(column, measurement=measurement)
+        key = measurement if measurement is not None else column
+        if (
+            measurement is not None
+            and column not in Config.get_instance().data_types[self.data_type].measurement_unit_columns
+        ):
+            expected = None
+        self._check_source_unit(key, unit, expected)
+        units = self.source_column_units if measurement is None else self.source_measurement_units
+        units.setdefault(key, unit)
+
+    def _check_source_unit(self, key: str, unit: str, expected: str | None) -> None:
+        if expected is None or not Quantity(1, unit).matches_unit(expected):
+            msg = f"{self.file_name}: Invalid source unit metadata for {key!r}: {unit!r}, expected {expected!r}"
+            raise ValueError(msg)
+
+    def validate_source_units(self) -> None:
+        """Recheck mutable source evidence against the registry before combination or persistence."""
+        if not self.source_column_units and not self.source_measurement_units:
+            return
+        definition = Config.get_instance().data_types[self.data_type]
+        for key, unit in self.source_column_units.items():
+            self._check_source_unit(key, unit, definition.expected_column_units.get(key))
+        for key, unit in self.source_measurement_units.items():
+            self._check_source_unit(key, unit, definition.expected_measurement_units.get(key))
 
     def expected_unit(self, column: str, *, measurement: str | None = None) -> str | None:
         """Return a registered schema unit; this does not verify the source file's units."""
@@ -404,6 +438,7 @@ class BaseProcessor(ABC):
         self.rejection_reasons = {}
         self.source_entity_presence = {}
         self.source_column_units = {}
+        self.source_measurement_units = {}
         # Refresh the source identity before each WP04 processing retry.
         self.source_at_processing = (
             source_signature(self.resolved_file_path) if self.resolved_file_path.is_file() else None

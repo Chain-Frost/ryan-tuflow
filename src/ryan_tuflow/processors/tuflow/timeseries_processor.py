@@ -2,6 +2,7 @@
 
 __lazy_modules__ = ["numpy", "pandas"]
 
+import re
 from abc import abstractmethod
 from collections.abc import Collection
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from loguru import logger
+from ryan_core.functions.engineering_units import is_known_unit
 
 from ...functions.tuflow.sample_validity import clean_hydraulic_samples, has_consistent_csv_widths
 from .base_processor import (
@@ -299,12 +301,11 @@ class TimeSeriesProcessor(BaseProcessor):
             df = df.drop(labels=df.columns[0], axis=1)
             logger.debug("Dropped the first column from '{}'.", self.log_path)
 
-            time_column_aliases: dict[str, str] = {"Time (h)": "Time", "Time(h)": "Time"}
             rename_columns: dict[str, str] = {
-                original: alias for original, alias in time_column_aliases.items() if original in df.columns
+                column: "Time" for column in df.columns if self._time_header_unit(str(column)) is not None
             }
-            self._record_time_header_unit(*(str(column) for column in df.columns))
             if rename_columns:
+                self._record_time_header_unit(*rename_columns)
                 df = df.rename(columns=rename_columns)
                 logger.debug("Renamed time columns: {}.", rename_columns)
 
@@ -332,7 +333,7 @@ class TimeSeriesProcessor(BaseProcessor):
             raise ProcessorError(msg) from exc
 
     def _clean_column_names(self, columns: pd.Index, data_type: str) -> list[str]:
-        """Strip prefixes and unit suffixes from a sequence of column names.
+        """Strip type prefixes, optional unit annotations and bracketed run labels.
 
         Args:
             columns: Columns to normalise.
@@ -342,18 +343,43 @@ class TimeSeriesProcessor(BaseProcessor):
             list[str]: Cleaned column names with redundant descriptors removed.
         """
         cleaned_columns: list[str] = []
-        for col in columns:
-            if col.startswith(f"{data_type} "):
-                col_clean: str = col[len(data_type) + 1 :]
+        undeclared: set[str] = set()
+        for raw_col in columns:
+            col = str(raw_col)
+            if col == "Time":
+                cleaned_columns.append(col)
+                continue
+            col_clean, unit = self._split_channel_header(col, data_type)
+
+            if data_type == "H":
+                value_column = {".1": "US_H", ".2": "DS_H"}.get(col_clean[-2:])
             else:
-                col_clean = col
-
-            if "[" in col_clean and "]" in col_clean:
-                # Example: "Q ds1 [M11_5m_001]" becomes "ds1"
-                col_clean = col_clean.split("[")[0].strip()
-
+                value_column = data_type
+            if value_column is not None:
+                if unit is None:
+                    undeclared.add(value_column)
+                else:
+                    self.record_source_unit(value_column, unit)
             cleaned_columns.append(col_clean)
+
+        for value_column in undeclared:
+            self.source_column_units.pop(value_column, None)
         return cleaned_columns
+
+    @staticmethod
+    def _split_channel_header(header: str, data_type: str) -> tuple[str, str | None]:
+        prefix = f"{data_type} "
+        has_prefix = header.startswith(prefix)
+        identifier = header.removeprefix(prefix)
+        if "[" in identifier and "]" in identifier:
+            # The bracketed suffix is the TUFLOW run label, even if it looks like a unit.
+            identifier = identifier.split("[", 1)[0].strip()
+
+        if has_prefix and data_type in {"H", "Q", "V"}:
+            match = re.fullmatch(r"\s*\(([^()]+)\)\s+(.+)", identifier)
+            if match and is_known_unit(match[1].strip()):
+                return match[2], match[1].strip()
+        return identifier, None
 
     def _reshape_timeseries_df(self, df: pd.DataFrame, data_type: str) -> pd.DataFrame:
         """Reshape the cleaned DataFrame into a tidy, long-form structure.

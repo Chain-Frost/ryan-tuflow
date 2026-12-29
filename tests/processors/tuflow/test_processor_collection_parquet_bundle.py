@@ -923,3 +923,39 @@ def test_directory_rejects_incompatible_source_time_metadata(collection: Process
     (dest / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="source unit metadata"):
         ProcessorCollection.from_parquet(dest)
+
+
+def test_combination_rechecks_source_declarations(collection: ProcessorCollection, tmp_path: Path) -> None:
+    q, po, _ = collection.processors
+    baseline_q = collection.combine_1d_timeseries()
+    baseline_po = collection.po_combine()
+    q.record_source_unit("Q", "m3/s")
+    po.record_source_unit("Value", "metre", measurement="H")
+    path = tmp_path / "units"
+    collection.to_parquet(path)
+    loaded = ProcessorCollection.from_parquet(path)
+    assert loaded.processors[0].source_column_units == {"Time": "h", "Q": "m3/s"}
+    assert loaded.processors[1].source_measurement_units == {"H": "metre"}
+    pd.testing.assert_frame_equal(loaded.combine_1d_timeseries(), baseline_q)
+    pd.testing.assert_frame_equal(loaded.po_combine(), baseline_po)
+
+    loaded.processors[0].source_column_units["Q"] = "L/s"
+    with pytest.raises(ValueError, match=r"Q.*L/s"):
+        loaded.combine_1d_timeseries()
+    with pytest.raises(ValueError, match=r"Q.*L/s"):
+        loaded.combine_raw()
+    pd.testing.assert_frame_equal(loaded.po_combine(), baseline_po)
+    loaded.processors[1].source_measurement_units["H"] = "m/s"
+    with pytest.raises(ValueError, match=r"H.*m/s"):
+        loaded.po_combine()
+
+
+@pytest.mark.parametrize("units", [{"H": "ft"}, {"Location": "m"}, {"H": 1}, ["m"]])
+def test_replay_validates_measurement_units(collection: ProcessorCollection, tmp_path: Path, units: object) -> None:
+    path = tmp_path / "invalid-units"
+    collection.to_parquet(path)
+    manifest = _manifest(path)
+    manifest["processors"][1]["source_measurement_units"] = units
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="source unit metadata"):
+        ProcessorCollection.from_parquet(path)

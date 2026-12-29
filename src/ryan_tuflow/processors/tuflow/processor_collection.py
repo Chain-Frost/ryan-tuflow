@@ -285,6 +285,14 @@ class ProcessorCollection:
 
         return normalized_locations
 
+    @staticmethod
+    def _validate_units(processors: Collection[BaseProcessor]) -> None:
+        # Compare each declaration to its own quantity, never to an unrelated
+        # source sharing a generic column name such as PO Value.
+        for processor in processors:
+            if not processor.df.empty:
+                processor.validate_source_units()
+
     def _concat_in_batches(self, frames: list[DataFrame]) -> DataFrame:
         """Concatenate frames in smaller batches to reduce peak memory."""
         if not frames:
@@ -315,6 +323,7 @@ class ProcessorCollection:
             p for p in self.processors if p.dataformat.lower() == "timeseries"
         ]
 
+        self._validate_units(timeseries_processors)
         if not timeseries_processors:
             logger.warning("No processors with dataformat 'Timeseries' found.")
             return DataFrame()
@@ -458,6 +467,7 @@ class ProcessorCollection:
             p for p in self.processors if p.dataformat.lower() in ["maximums", "cca"]
         ]
 
+        self._validate_units(maximums_processors)
         if not maximums_processors:
             logger.warning("No processors with dataformat 'Maximums' or 'ccA' found.")
             return DataFrame()
@@ -700,6 +710,7 @@ class ProcessorCollection:
             DataFrame: Concatenated DataFrame.
         """
         logger.debug("Combining raw data without grouping.")
+        self._validate_units(self.processors)
 
         # Concatenate all DataFrames
         combined_df: DataFrame = self._concat_in_batches(frames=[p.df for p in self.processors if not p.df.empty])
@@ -728,6 +739,7 @@ class ProcessorCollection:
         # Filter processors with dataformat 'POMM'
         pomm_processors: list[BaseProcessor] = [p for p in self.processors if p.dataformat.lower() == "pomm"]
 
+        self._validate_units(pomm_processors)
         if not pomm_processors:
             logger.warning("No processors with dataformat 'POMM' found.")
             return DataFrame()
@@ -755,6 +767,7 @@ class ProcessorCollection:
         # Filter processors with dataformat 'PO'
         po_processors: list[BaseProcessor] = [p for p in self.processors if p.dataformat.lower() == "po"]
 
+        self._validate_units(po_processors)
         if not po_processors:
             logger.warning("No PO processors available for combination.")
             return DataFrame()

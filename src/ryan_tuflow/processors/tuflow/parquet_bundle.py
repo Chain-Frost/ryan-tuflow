@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 import pandas as pd
 import pyarrow.parquet as pq
 from pandas import DataFrame
-from ryan_core.functions.engineering_units import Quantity
 from ryan_core.functions.file_publication import publish_new_path
 from ryan_core.functions.file_verification import is_junction
 
@@ -203,6 +202,7 @@ def _restore_native_inventories(processor: BaseProcessor, entry: dict[str, Any])
 
 
 def _source_entry(processor: BaseProcessor, index: int) -> dict[str, Any]:
+    processor.validate_source_units()
     captured = processor.source_at_processing
     if captured is None or not isinstance(captured.get("path"), str):
         message = f"Processor has no pre-processing source fingerprint: {processor.file_path}"
@@ -232,6 +232,7 @@ def _source_entry(processor: BaseProcessor, index: int) -> dict[str, Any]:
         "frame_entities": frame_entities,
         "native_inventories": _native_inventories(processor),
         "source_column_units": processor.source_column_units.copy(),
+        "source_measurement_units": processor.source_measurement_units.copy(),
         "frame": frame_contract(processor.df),
         "po_location_storage": storage,
         "health": {
@@ -636,6 +637,16 @@ def _check_frame(frame: DataFrame, entry: dict[str, Any]) -> None:
         raise ValueError(message)
 
 
+def _unit_map(declared: object) -> dict[str, str]:
+    if not isinstance(declared, dict) or any(
+        not isinstance(key, str) or not isinstance(unit, str)
+        for key, unit in cast("dict[object, object]", declared).items()
+    ):
+        message = "Parquet directory source unit metadata is invalid"
+        raise ValueError(message)
+    return cast("dict[str, str]", declared).copy()
+
+
 def _restore_processor(directory: Path, entry: dict[str, Any], *, verify_sources: bool) -> BaseProcessor:
     source_raw: object = entry.get("source")
     if not isinstance(source_raw, dict):
@@ -704,14 +715,9 @@ def _restore_processor(directory: Path, entry: dict[str, Any], *, verify_sources
     processor.selected_unusable = cast("bool", health["selected_unusable"])
     processor.source_entity_presence = _entity_index(entry, "source_entities")
     _restore_native_inventories(processor, entry)
-    declared: object = entry.get("source_column_units", {})
-    if not isinstance(declared, dict) or any(
-        key != "Time" or not isinstance(unit, str) or not Quantity(1, unit).matches_unit("h")
-        for key, unit in cast("dict[object, object]", declared).items()
-    ):
-        message = "Parquet directory source unit metadata is invalid"
-        raise ValueError(message)
-    processor.source_column_units = cast("dict[str, str]", declared).copy()
+    processor.source_column_units = _unit_map(entry.get("source_column_units", {}))
+    processor.source_measurement_units = _unit_map(entry.get("source_measurement_units", {}))
+    processor.validate_source_units()
     # The factory may have sampled a different source now. Restore the exact
     # processing-time identity, including for explicit offline/historical reads.
     processor.source_at_processing = source

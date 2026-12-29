@@ -5,6 +5,7 @@ from __future__ import annotations
 
 __lazy_modules__: list[str] = ["numpy", "pandas"]
 
+import re
 from collections.abc import Callable, Collection, Iterable
 from typing import ClassVar
 
@@ -215,8 +216,9 @@ class POProcessor(BaseProcessor):
 
         try:
             self._record_time_header_unit(str(measurement_row.iloc[time_idx]), str(location_row.iloc[time_idx]))
-        except DataValidationError as exc:
-            logger.error("{}: Invalid time declaration: {}", self.file_name, exc)
+            source_columns = self._measurement_columns(measurement_row, location_row, time_idx)
+        except (DataValidationError, ValueError) as exc:
+            logger.error("{}: Invalid unit declaration: {}", self.file_name, exc)
             return pd.DataFrame(columns=self.VALUE_COLUMNS)
 
         tidy_frames: list[pd.DataFrame] = []
@@ -243,15 +245,7 @@ class POProcessor(BaseProcessor):
             time_values = time_values.astype("float64")
             last_time = float(time_values.iloc[-1])
 
-            for idx, (measurement, location) in enumerate(zip(measurement_row, location_row, strict=True)):
-                measurement_text: str = str(measurement).strip()
-                location_text: str = str(location).strip()
-
-                if idx == time_idx:
-                    continue
-                if not measurement_text or not location_text:
-                    continue
-
+            for idx, measurement_text, location_text in source_columns:
                 source_locations.add(location_text)
                 if location_text in selection:
                     self._selected_source_present = True
@@ -271,7 +265,9 @@ class POProcessor(BaseProcessor):
                 valid = values.dropna()
                 if valid.empty:
                     logger.debug(
-                        "Skipping column '{}'/'{}' because it contains only NaN values.", measurement, location
+                        "Skipping column '{}'/'{}' because it contains only NaN values.",
+                        measurement_text,
+                        location_text,
                     )
                     continue
 
@@ -330,15 +326,36 @@ class POProcessor(BaseProcessor):
             )
         return combined
 
-    @staticmethod
-    def _locate_time_column(measurement_row: pd.Series, location_row: pd.Series) -> int | None:
-        """Locate the index of the time column using header metadata."""
-        for idx, label in enumerate(location_row):
-            if str(label).strip().lower() in {"time", "time (h)", "time(h)"}:
-                return idx
+    def _measurement_columns(
+        self, measurement_row: Series, location_row: Series, time_idx: int
+    ) -> list[tuple[int, str, str]]:
+        """Read optional unit annotations from the measurement row before streaming samples."""
+        columns: list[tuple[int, str, str]] = []
+        undeclared: set[str] = set()
+        for idx, (measurement, location) in enumerate(zip(measurement_row, location_row, strict=True)):
+            measurement_text = str(measurement).strip()
+            location_text = str(location).strip()
+            if idx == time_idx or not measurement_text or not location_text:
+                continue
 
-        for idx, label in enumerate(measurement_row):
-            if str(label).strip().lower() == "time":
-                return idx
+            match = re.fullmatch(r"(.+?)\s*\(([^()]+)\)", measurement_text)
+            if match and self.expected_unit("Value", measurement=match[1].strip()) is not None:
+                measurement_text = match[1].strip()
+                self.record_source_unit("Value", match[2].strip(), measurement=measurement_text)
+            else:
+                undeclared.add(measurement_text)
+            columns.append((idx, measurement_text, location_text))
+
+        for measurement_text in undeclared:
+            self.source_measurement_units.pop(measurement_text, None)
+        return columns
+
+    def _locate_time_column(self, measurement_row: pd.Series, location_row: pd.Series) -> int | None:
+        """Locate the index of the time column using header metadata."""
+        for header_row in (measurement_row, location_row):
+            for idx, label in enumerate(header_row):
+                text = str(label).strip()
+                if text.casefold() == "time" or self._time_header_unit(text) is not None:
+                    return idx
 
         return None
