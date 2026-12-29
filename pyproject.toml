@@ -52,5 +52,8 @@ where = ["src"]
 [tool.setuptools.package-data]
 "*" = ["*.json"]
 [tool.pytest.ini_options]
-addopts = "--import-mode=importlib"
-markers = ["slow: optional longer-running integration checks"]
+addopts = "--import-mode=importlib --strict-markers -rs"
+markers = [
+  "slow: optional longer-running integration checks",
+  "external: requires an explicitly supplied native application or executable",
+]
