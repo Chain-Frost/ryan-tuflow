@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from io import FileIO
 from pathlib import Path
@@ -520,6 +521,31 @@ def test_model_record_split_between_contiguous_windows_is_retained(tmp_path: Pat
     assert progress.LogProgressReader(path, started_at=_LAUNCH).poll().model_hours == 2
 
 
+@pytest.mark.parametrize(
+    ("relative", "start", "end"),
+    [
+        ("tutorials/Module_01/runs/log/M01_5m_001.tlf", 0, 3),
+        ("tutorials/Module_07/runs/log/M07_5m_001.tlf", 0, 3),
+        ("TUFLOW_Example_Model_Dataset/log/EG06_004.tlf", 1, 3),
+    ],
+)
+def test_real_fixture_replay(
+    tmp_path: Path, relative: str, start: float, end: float, project_test_data: Callable[[str], Path]
+) -> None:
+    original = project_test_data(f"tuflow/{relative}")
+    path = tmp_path / original.name
+    text = re.sub(r"Simulation Started:[^\n]*\n", _HEADER, original.read_text(encoding="utf-8"), count=1)
+    _write(path, text)
+    companion = original.with_suffix(".hpc.tlf")
+    if companion.is_file():
+        _write(path.with_suffix(".hpc.tlf"), companion.read_text(encoding="utf-8"))
+    result = progress.LogProgressReader(path, started_at=_LAUNCH).poll()
+    assert result.state == "live"
+    assert result.start_hours == start
+    assert result.end_hours == end
+    assert result.model_hours == end
+
+
 def test_snapshot_new_fields_preserve_existing_positional_arguments() -> None:
     snapshot = progress.LogProgressSnapshot(0, 3, 1, _LAUNCH, "live", "Observed")
     assert snapshot.phase is None
@@ -727,6 +753,54 @@ def test_sharing_conflicts_retain_verified_telemetry_and_original_age(
     assert result.timestep_seconds == first.timestep_seconds == 0.721
     assert result.final_mass_error_percent == first.final_mass_error_percent == -0.25
     assert result.last_log_update == first.last_log_update
+
+
+@pytest.mark.parametrize(
+    ("relative", "timestep", "mass_error"),
+    [
+        ("tutorials/Module_01/runs/log/M01_5m_001.tlf", 0.674, 0.0),
+        ("tutorials/Module_07/runs/log/M07_5m_001.tlf", 0.682, 0.0),
+        ("tutorials/Module_11/runs/log/M11_5m_001.tlf", 0.845, -0.25),
+        ("tutorials/Module_11/runs/log/M11_5m_002.tlf", 0.845, -0.20),
+    ],
+)
+def test_real_fixture_final_telemetry(
+    tmp_path: Path, relative: str, timestep: float, mass_error: float, project_test_data: Callable[[str], Path]
+) -> None:
+    original = project_test_data(f"tuflow/{relative}")
+    path = tmp_path / original.name
+    text = re.sub(r"Simulation Started:[^\n]*\n", _HEADER, original.read_text(encoding="utf-8"), count=1)
+    _write(path, text)
+    _write(path.with_suffix(".hpc.tlf"), original.with_suffix(".hpc.tlf").read_text(encoding="utf-8"))
+    result = progress.LogProgressReader(path, started_at=_LAUNCH).poll()
+    assert result.phase == "writing_results"
+    assert result.timestep_seconds == pytest.approx(timestep)
+    assert result.final_mass_error_percent == pytest.approx(mass_error)
+
+
+def test_real_fixture_phase_transitions_precede_final_mass_error(
+    tmp_path: Path, project_test_data: Callable[[str], Path]
+) -> None:
+    original = project_test_data("tuflow/tutorials/Module_11/runs/log/M11_5m_001.tlf")
+    text = re.sub(r"Simulation Started:[^\n]*\n", _HEADER, original.read_text(encoding="utf-8"), count=1)
+    path = tmp_path / original.name
+    first_sim = text.index("\nSIM:") + 1
+    _write(path, text[:first_sim])
+    reader = progress.LogProgressReader(path, started_at=_LAUNCH)
+    assert reader.poll().phase == "initialising"
+    first_sim_end = text.index("\n", first_sim) + 1
+    _write(path, text[:first_sim_end], modified=_LAUNCH + 2)
+    solving = reader.poll()
+    assert solving.phase == "solving"
+    assert solving.final_mass_error_percent is None
+    final_marker = text.index("Finished HPC Solution.")
+    final_marker_end = text.index("\n", final_marker) + 1
+    _write(path, text[:final_marker_end], modified=_LAUNCH + 3)
+    writing = reader.poll()
+    assert writing.phase == "writing_results"
+    assert writing.final_mass_error_percent is None
+    _write(path, text, modified=_LAUNCH + 4)
+    assert reader.poll().final_mass_error_percent == -0.25
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Requires native Windows handle sharing")
