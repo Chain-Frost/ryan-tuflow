@@ -55,3 +55,17 @@ installation and copy the shared `typings` directory to the repository root.
 ```console
 pyright --project ci/pyrightconfig.json
 ```
+
+## ASC_to_ASC acceptance profile
+
+Use a disposable Windows environment with the installed wheel and an approved executable.
+Set `ASC_TO_ASC_EXE` to its full path. Run in a fresh PowerShell process from this checkout.
+
+```powershell
+$env:RYAN_REQUIRE_ASC = '1'
+python -I -m pytest -q -s -rs tests/functions/tuflow/test_asc_to_asc_executable_parity.py --junitxml=asc-parity.xml
+```
+
+Require eight passes and no skips. Save the executable hash, wheel version, console output and XML.
+Compare clean cells and shared NoData with exact ties for all four statistics, including masks,
+geometry and selected source identifiers. Differences need review before any change to tolerances.
