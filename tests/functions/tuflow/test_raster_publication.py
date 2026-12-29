@@ -8,7 +8,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 import rasterio
-from rasterio.transform import from_origin
+from affine import Affine
 from ryan_core.functions import ensemble_settings as params
 
 from ryan_tuflow.functions.tuflow.asc_to_asc_raster_operations import (
@@ -18,7 +18,7 @@ from ryan_tuflow.functions.tuflow.asc_to_asc_raster_operations import (
     flatten_nested_source_provenance,
 )
 
-GRID = from_origin(300000, 7500000, 1, 1)
+GRID = Affine(1, 0, 300000, 0, -1, 7500000)
 
 
 def _grid(path: Path, values: tuple[int, int], *, projected: bool = True) -> None:

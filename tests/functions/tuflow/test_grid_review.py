@@ -8,7 +8,6 @@ import pytest
 import rasterio
 from affine import Affine
 from numpy.typing import NDArray
-from rasterio.transform import from_origin
 
 from ryan_tuflow.functions.tuflow.grid_review import review_grids
 
@@ -29,7 +28,7 @@ def _grid(
         width=data.shape[1],
         height=data.shape[0],
         count=1,
-        transform=transform if transform is not None else from_origin(500000 + shift, 7000000, 1, 1),
+        transform=transform if transform is not None else Affine(1, 0, 500000 + shift, 0, -1, 7000000),
         crs=crs,
         nodata=-9999,
     ) as dst:
@@ -173,7 +172,7 @@ def test_gradient_converts_projected_feet_to_metres_and_writes_empty_layer(tmp_p
     source = _grid(
         tmp_path / "input.tif",
         np.array([[0.0, 5.0]]),
-        transform=from_origin(1000000, 1000000, 5, 5),
+        transform=Affine(5, 0, 1000000, 0, -5, 1000000),
         crs="EPSG:2263",
     )
     folder = tmp_path / "out"

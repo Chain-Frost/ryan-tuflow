@@ -8,8 +8,8 @@ import fiona
 import numpy as np
 import pytest
 import rasterio
+from affine import Affine
 from numpy.typing import NDArray
-from rasterio.transform import from_origin
 from shapely.geometry import shape
 
 from ryan_tuflow.functions.tuflow.grid_review import review_grids
@@ -30,7 +30,7 @@ def _grid(path: Path, data: NDArray[np.float64], *, shift: float = 0.0, crs: str
         width=data.shape[1],
         height=data.shape[0],
         count=1,
-        transform=from_origin(500000 + shift, 7000000, 10, 10),
+        transform=Affine(10, 0, 500000 + shift, 0, -10, 7000000),
         crs=crs,
         nodata=-9999,
     ) as target:

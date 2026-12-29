@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 import rasterio
-from rasterio.transform import from_origin
+from affine import Affine
 
 from ryan_tuflow.functions.tuflow.asc_to_asc_raster_operations import MeanValueMethod
 from ryan_tuflow.functions.tuflow.asc_to_asc_runner import (
@@ -89,7 +89,7 @@ def parity_inputs(tmp_path: Path, request: pytest.FixtureRequest) -> tuple[Path,
                 count=1,
                 dtype="float32",
                 crs="EPSG:7850",
-                transform=from_origin(400_000.0, 6_500_000.0, 2.0, 2.0),
+                transform=Affine(2.0, 0, 400_000.0, 0, -2.0, 6_500_000.0),
                 nodata=NODATA,
                 compress="DEFLATE",
                 predictor=2,

@@ -10,7 +10,6 @@ import pytest
 import rasterio
 from affine import Affine
 from numpy.typing import NDArray
-from rasterio.transform import from_origin
 
 from ryan_tuflow.functions.tuflow.hourly_dt_hotspots import (
     DEFAULT_CONTROL_LIMITS,
@@ -68,7 +67,7 @@ def test_discovery_selects_matching_quartets(tmp_path: Path) -> None:
 
 
 def test_raster_records_respect_alignment_nodata_and_float32_threshold(tmp_path: Path) -> None:
-    transform = from_origin(100, 200, 10, 10)
+    transform = Affine(10, 0, 100, 0, -10, 200)
     values = {
         "dt": [[2, -9999], [-9999, 4]],
         "Nu": [[0.9, -9999], [-9999, 0.8]],
@@ -120,7 +119,7 @@ def test_raster_records_respect_alignment_nodata_and_float32_threshold(tmp_path:
 
     path = sets[0].paths["Nd"]
     nd = np.array(values["Nd"], dtype=np.float32)
-    _write_grid(path, nd, from_origin(101, 200, 10, 10))
+    _write_grid(path, nd, Affine(10, 0, 101, 0, -10, 200))
     with pytest.raises(ValueError, match="differs from reference"):
         validate_raster_grids(sets)
     _write_grid(path, nd, transform, crs="EPSG:4326")

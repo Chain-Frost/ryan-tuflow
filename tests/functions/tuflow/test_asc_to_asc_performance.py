@@ -10,8 +10,8 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 import rasterio
+from affine import Affine
 from rasterio.env import get_gdal_config
-from rasterio.transform import from_origin
 from rasterio.windows import Window
 from ryan_core.functions import ensemble_settings as params
 
@@ -21,7 +21,7 @@ from ryan_tuflow.functions.tuflow.asc_to_asc_runner import RasterOperationJob, r
 from ryan_tuflow.functions.tuflow.raster_performance import RasterExecutionOptions, RasterOperationTimings
 
 NODATA = -9999.0
-TRANSFORM = from_origin(300000.0, 6500000.0, 2.0, 2.0)
+TRANSFORM = Affine(2.0, 0, 300000.0, 0, -2.0, 6500000.0)
 RasterDtype: TypeAlias = Literal["float32", "float64"]
 Candidate: TypeAlias = tuple[float, int, bool]
 
