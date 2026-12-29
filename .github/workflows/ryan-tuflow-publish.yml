@@ -1,5 +1,9 @@
 name: Publish ryan-tuflow
 on:
+  workflow_run:
+    workflows: [Check ryan-tuflow]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       ci_run_id:
@@ -32,52 +36,76 @@ env:
   CI_ARTIFACT_ID: ${{ inputs.artifact_id }}
   CANDIDATE_SHA: ${{ inputs.commit_sha }}
   CANDIDATE_WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 jobs:
   validate:
-    name: Validate approved candidate
-    if: github.repository == 'Chain-Frost/ryan-tuflow' && github.ref == 'refs/heads/main'
+    name: Validate release candidate
+    if: >-
+      github.repository == 'Chain-Frost/ryan-tuflow' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.candidate.outputs.publish }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
       - name: Verify CI provenance and release policy
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
           APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
-        run: python -I ci/release_candidate.py ryan-tuflow --preflight
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run && ! -f ci/auto_release.py ]]; then
+            echo "Automatic publication skipped: the revision predates automatic release."
+            exit 0
+          fi
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          python -I ci/release_candidate.py ryan-tuflow --preflight
   publish:
-    name: Publish approved wheel
+    name: Publish verified wheel
     needs: validate
+    if: needs.validate.outputs.publish == 'true'
     environment: pypi-ryan-tuflow
     permissions:
       actions: read
       contents: read
       id-token: write
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'
-      - name: Recheck approval and stage the exact wheel
+      - name: Recheck eligibility and stage the exact wheel
+        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_SHA: ${{ vars.RYAN_TUFLOW_APPROVED_SHA }}
           APPROVED_WHEEL_SHA256: ${{ vars.RYAN_TUFLOW_WHEEL_SHA256 }}
-        run: python -I ci/release_candidate.py ryan-tuflow
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          python -I ci/release_candidate.py ryan-tuflow
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        if: steps.candidate.outputs.publish == 'true'
         with:
           packages-dir: dist/
           skip-existing: false

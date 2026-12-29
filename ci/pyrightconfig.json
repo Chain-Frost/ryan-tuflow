@@ -5,7 +5,8 @@
     "."
   ],
   "extraPaths": [
-    "../src"
+    "../src",
+    ".."
   ],
   "stubPath": "../typings",
   "pythonVersion": "3.11",

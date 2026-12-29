@@ -1,4 +1,4 @@
-"""Stage the owner-approved wheel from a specific successful main CI run."""
+"""Stage a wheel from a successful main CI run for manual or automatic publication."""
 
 import argparse
 import hashlib
@@ -9,11 +9,13 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 from shutil import which
 from typing import cast
+from urllib.error import HTTPError
+from urllib.request import urlopen
 from zipfile import ZipFile
 
 GITHUB_API_HEADERS = (
@@ -30,8 +32,8 @@ class Candidate:
     sha: str
     run_id: int
     run_attempt: int
-    artifact_id: int
-    wheel_digest: str
+    artifact_id: int | None = None
+    wheel_digest: str | None = None
 
     @property
     def repository(self) -> str:
@@ -113,16 +115,17 @@ def approved_candidate(name: str, env: Mapping[str, str]) -> Candidate:
     )
 
 
-def check_current_main(candidate: Candidate) -> None:
+def current_main(candidate: Candidate) -> bool:
     endpoint = f"repos/{candidate.repository}/git/ref/heads/main"
     ref = github_object(endpoint)
-    require(
-        ref.get("ref") == "refs/heads/main" and object_data(ref.get("object")).get("sha") == candidate.sha,
-        "approved commit is no longer the main head",
-    )
+    return ref.get("ref") == "refs/heads/main" and object_data(ref.get("object")).get("sha") == candidate.sha
 
 
-def check_run(candidate: Candidate) -> None:
+def check_current_main(candidate: Candidate) -> None:
+    require(current_main(candidate), "candidate commit is no longer the main head")
+
+
+def check_run(candidate: Candidate) -> dict[str, object]:
     run = github_object(candidate.run_endpoint)
     require(
         run.get("id") == candidate.run_id
@@ -141,9 +144,65 @@ def check_run(candidate: Candidate) -> None:
             isinstance(name, str) and name.lower() == candidate.repository.lower(),
             "CI run repository does not match the release repository",
         )
+    return run
 
 
-def approved_artifact_digest(candidate: Candidate) -> str:
+def automatic_candidate(name: str, env: Mapping[str, str]) -> Candidate:
+    require(env["GITHUB_REPOSITORY"].lower() == f"chain-frost/{name}", "wrong repository")
+    require(env["GITHUB_EVENT_NAME"] == "workflow_run", "unexpected release trigger")
+    require(env["GITHUB_REF"] == "refs/heads/main", "publisher must run on main")
+    event = github_run_event(env)
+    sha = event.get("head_sha")
+    if not isinstance(sha, str) or re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+        message = "invalid CI commit SHA"
+        raise ValueError(message)
+    return Candidate(name, sha, positive_id(str(event.get("id"))), positive_id(str(event.get("run_attempt"))))
+
+
+def github_run_event(env: Mapping[str, str]) -> dict[str, object]:
+    event = object_data(json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")))
+    return object_data(event.get("workflow_run"))
+
+
+def is_eligible_merge(candidate: Candidate) -> bool:
+    base = f"repos/{candidate.repository}"
+    prs = object_list(json.loads(github(f"{base}/commits/{candidate.sha}/pulls?per_page=100")))
+    require(len(prs) < 100, "incomplete associated pull request list")
+    merged: list[dict[str, object]] = []
+    for pr in prs:
+        ref = object_data(pr.get("base"))
+        repository = object_data(ref.get("repo")).get("full_name")
+        if (
+            pr.get("merged_at")
+            and pr.get("merge_commit_sha") == candidate.sha
+            and ref.get("ref") == "main"
+            and isinstance(repository, str)
+            and repository.lower() == candidate.repository.lower()
+        ):
+            merged.append(pr)
+    if not merged:
+        return False
+    require(len(merged) == 1, "ambiguous merged PR for release candidate")
+    number = positive_id(str(merged[0].get("number")))
+    pr = github_object(f"{base}/pulls/{number}")
+    require(
+        pr.get("merged") is True and pr.get("merge_commit_sha") == candidate.sha,
+        "candidate no longer matches the merged pull request",
+    )
+    labels = object_list(pr.get("labels"))
+    commit = github_object(f"{base}/commits/{candidate.sha}")
+    require(commit.get("sha") == candidate.sha, "wrong merge commit")
+    message = object_data(commit.get("commit")).get("message")
+    if not isinstance(message, str):
+        msg = "missing commit message"
+        raise ValueError(msg)
+    return not (
+        any(str(label.get("name")).casefold() == "skip-release" for label in labels)
+        or re.search(r"\[skip[- ]release\]", message, re.IGNORECASE)
+    )
+
+
+def select_artifact(candidate: Candidate, *, auto: bool) -> tuple[int, str, bool]:
     jobs = github_object(f"{candidate.run_endpoint}/attempts/{candidate.run_attempt}/jobs?per_page=100")
     records = object_list(jobs.get("jobs"))
     require(jobs.get("total_count") == len(records), "incomplete CI job list")
@@ -152,14 +211,19 @@ def approved_artifact_digest(candidate: Candidate) -> str:
         len(hosted) == 1 and hosted[0].get("status") == "completed" and hosted[0].get("conclusion") == "success",
         "CI attempt did not pass Hosted tests",
     )
-    name = f"{candidate.name}-{candidate.sha}"
+    legacy_name = f"{candidate.name}-{candidate.sha}"
+    stamped_name = f"{legacy_name}-{candidate.run_id}"
+    name = stamped_name
     artifacts = github_object(f"{candidate.run_endpoint}/artifacts?name={name}")
+    if not auto and artifacts.get("total_count") == 0:
+        name = legacy_name
+        artifacts = github_object(f"{candidate.run_endpoint}/artifacts?name={name}")
     selected = object_list(artifacts.get("artifacts"))
     require(
         artifacts.get("total_count") == 1
         and len(selected) == 1
         and selected[0].get("name") == name
-        and selected[0].get("id") == candidate.artifact_id
+        and (candidate.artifact_id is None or selected[0].get("id") == candidate.artifact_id)
         and selected[0].get("expired") is False,
         "artifact must uniquely match the selected run, ID and name and be unexpired",
     )
@@ -167,10 +231,10 @@ def approved_artifact_digest(candidate: Candidate) -> str:
     if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         message = "missing GitHub artifact ZIP digest"
         raise ValueError(message)
-    return digest.removeprefix("sha256:")
+    return positive_id(str(selected[0].get("id"))), digest.removeprefix("sha256:"), name == stamped_name
 
 
-def stage_wheel(root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str) -> None:
+def stage_wheel(root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str) -> tuple[str, str, str]:
     require(
         hashlib.sha256(artifact).hexdigest() == artifact_digest,
         "artifact ZIP digest mismatch",
@@ -189,13 +253,48 @@ def stage_wheel(root: Path, candidate: Candidate, artifact: bytes, artifact_dige
             "artifact must contain only the expected wheel",
         )
         wheel = archive.read(filename)
-    require(
-        hashlib.sha256(wheel).hexdigest() == candidate.wheel_digest,
-        "downloaded wheel digest does not match approval",
-    )
+    wheel_digest = hashlib.sha256(wheel).hexdigest()
+    if candidate.wheel_digest is not None:
+        require(wheel_digest == candidate.wheel_digest, "downloaded wheel digest does not match approval")
     dist = root / "dist"
     dist.mkdir()
     (dist / filename).write_bytes(wheel)
+    return version, filename, wheel_digest
+
+
+def calendar_parts(version: str) -> tuple[int, int, int, int]:
+    require(re.fullmatch(r"(?:[0-9]{2}|[0-9]{4})\.[0-9]+\.[0-9]+\.[0-9]+", version) is not None, "bad PyPI version")
+    year, month, day, number = map(int, version.split("."))
+    return (year + 2000 if year < 100 else year, month, day, number)
+
+
+def needs_upload(name: str, version: str, filename: str, wheel_digest: str) -> bool:
+    """Require an increasing release or recognize an identical prior upload."""
+    try:
+        with urlopen(f"https://pypi.org/pypi/{name}/json", timeout=30) as response:
+            releases = object_data(object_data(json.load(response)).get("releases"))
+    except HTTPError as exc:
+        if exc.code == 404:
+            return True
+        raise
+    expected = calendar_parts(version)
+    if any(calendar_parts(published) > expected for published in releases):
+        return False
+    if version not in releases:
+        return True
+    files = object_list(releases[version])
+    require(
+        len(files) == 1
+        and files[0].get("filename") == filename
+        and object_data(files[0].get("digests")).get("sha256") == wheel_digest,
+        "version already exists with a different wheel",
+    )
+    return False
+
+
+def set_publish(enabled: bool) -> None:
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        print(f"publish={str(enabled).lower()}", file=output)
 
 
 def main() -> None:
@@ -203,28 +302,45 @@ def main() -> None:
     parser.add_argument("name")
     parser.add_argument("--preflight", action="store_true")
     args = parser.parse_args()
-    candidate = approved_candidate(args.name, os.environ)
+    auto = os.environ["GITHUB_EVENT_NAME"] == "workflow_run"
+    candidate = automatic_candidate(args.name, os.environ) if auto else approved_candidate(args.name, os.environ)
+    if auto and (not current_main(candidate) or not is_eligible_merge(candidate)):
+        print("Automatic publication skipped: no eligible current main merge.")
+        set_publish(False)
+        return
     check_current_main(candidate)
-    check_run(candidate)
-    digest = approved_artifact_digest(candidate)
+    run = check_run(candidate)
+    artifact_id, digest, stamped = select_artifact(candidate, auto=auto)
+    candidate = replace(candidate, artifact_id=artifact_id)
+    if stamped:
+        run_number = positive_id(str(run.get("run_number")))
+        subprocess.run([sys.executable, "-I", "ci/auto_release.py", str(run_number)], check=True)
     payload = github(f"repos/{candidate.repository}/actions/artifacts/{candidate.artifact_id}/zip")
-    stage_wheel(Path.cwd(), candidate, payload, digest)
-    if args.preflight:
+    version, filename, wheel_digest = stage_wheel(Path.cwd(), candidate, payload, digest)
+    if args.preflight or auto:
         subprocess.run(
             [sys.executable, "-I", "ci/policy.py", candidate.name, "--release"],
             check=True,
-            env={**os.environ, "EXPECTED_SHA256": candidate.wheel_digest},
+            env={**os.environ, "EXPECTED_SHA256": wheel_digest},
         )
+    if auto and not needs_upload(candidate.name, version, filename, wheel_digest):
+        print("Automatic publication skipped: PyPI already has this release or a newer one.")
+        set_publish(False)
+        return
     check_run(candidate)
+    if auto and not is_eligible_merge(candidate):
+        set_publish(False)
+        return
     check_current_main(candidate)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         print(
             f"Validated {candidate.repository} at `{candidate.sha}`\n\n"
             f"- CI run {candidate.run_id}, attempt {candidate.run_attempt}\n"
             f"- Artifact {candidate.artifact_id}\n"
-            f"- Wheel SHA-256 `{candidate.wheel_digest}`",
+            f"- Wheel SHA-256 `{wheel_digest}`",
             file=summary,
         )
+    set_publish(True)
 
 
 if __name__ == "__main__":
