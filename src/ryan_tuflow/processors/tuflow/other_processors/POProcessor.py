@@ -332,6 +332,7 @@ class POProcessor(BaseProcessor):
         """Read optional unit annotations from the measurement row before streaming samples."""
         columns: list[tuple[int, str, str]] = []
         undeclared: set[str] = set()
+        originals: dict[tuple[str, str], str] = {}
         for idx, (measurement, location) in enumerate(zip(measurement_row, location_row, strict=True)):
             measurement_text = str(measurement).strip()
             location_text = str(location).strip()
@@ -344,6 +345,11 @@ class POProcessor(BaseProcessor):
                 self.record_source_unit("Value", match[2].strip(), measurement=measurement_text)
             else:
                 undeclared.add(measurement_text)
+            key = (measurement_text, location_text)
+            original = str(measurement).strip()
+            if originals.setdefault(key, original) != original:
+                msg = f"Ambiguous PO series after unit parsing: {key!r}"
+                raise DataValidationError(msg)
             columns.append((idx, measurement_text, location_text))
 
         for measurement_text in undeclared:

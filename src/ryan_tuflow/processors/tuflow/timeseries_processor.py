@@ -344,12 +344,16 @@ class TimeSeriesProcessor(BaseProcessor):
         """
         cleaned_columns: list[str] = []
         undeclared: set[str] = set()
+        annotated: set[str] = set()
         for raw_col in columns:
             col = str(raw_col)
             if col == "Time":
                 cleaned_columns.append(col)
                 continue
             col_clean, unit = self._split_channel_header(col, data_type)
+
+            if unit is not None:
+                annotated.add(col_clean)
 
             if data_type == "H":
                 value_column = {".1": "US_H", ".2": "DS_H"}.get(col_clean[-2:])
@@ -362,6 +366,12 @@ class TimeSeriesProcessor(BaseProcessor):
                     self.record_source_unit(value_column, unit)
             cleaned_columns.append(col_clean)
 
+        if annotated:
+            labels = pd.Index(cleaned_columns)
+            collisions = annotated.intersection(labels[labels.duplicated()])
+            if collisions:
+                msg = f"Ambiguous channel identifiers after unit parsing: {sorted(collisions)}"
+                raise DataValidationError(msg)
         for value_column in undeclared:
             self.source_column_units.pop(value_column, None)
         return cleaned_columns

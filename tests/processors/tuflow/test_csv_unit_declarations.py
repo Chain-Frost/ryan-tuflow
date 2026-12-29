@@ -127,3 +127,19 @@ def test_reporting_histories_keep_model_hours(tmp_path: Path, suffix: str, label
     assert processor.source_column_units == {"Time": "h"}
     assert processor.df["Time"].tolist() == [0.0, 1.0]
     processor.validate_source_units()
+
+
+@pytest.mark.parametrize(
+    ("suffix", "headers"),
+    [
+        ("1d_Q", "Index,Time,Q (m3/s) Pump [Run],Q Pump [Run]"),
+        ("1d_H", "Index,Time,H Pump.1 [Run],H (m) Pump.1 [Run],H Pump.2 [Run]"),
+        ("PO", "Index,Time,Q (m3/s),Q\nIndex,Time,Pump,Pump"),
+    ],
+)
+def test_annotations_cannot_merge_distinct_series(tmp_path: Path, suffix: str, headers: str) -> None:
+    samples = "1,0,1,2,3\n2,1,4,5,6\n" if suffix == "1d_H" else "1,0,1,2\n2,1,4,5\n"
+    processor = _write_source(tmp_path / f"Run_{suffix}.csv", headers + "\n" + samples)
+    assert not processor.processed
+    assert processor.input_health == "INVALID"
+    assert processor.df.empty

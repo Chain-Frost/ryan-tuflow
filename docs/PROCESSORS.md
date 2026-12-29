@@ -76,6 +76,7 @@ follow the SI quantities in the [TUFLOW manual, section 15.2.3](https://docs.tuf
 
 Each declaration must match its registered quantity and scale. For example,
 `m³/s` and `m3/s` agree. A discharge labelled `L/s` or `m/s` fails processing.
+Ambiguous annotations that collapse distinct series identifiers fail processing.
 Values are never rescaled. Bare headers leave units unknown. When several
 input fields supply the same output column or PO type, retain the first
 equivalent spelling only if all those fields declare a unit. Validate
