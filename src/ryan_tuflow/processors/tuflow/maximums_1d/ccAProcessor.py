@@ -112,7 +112,9 @@ class ccAProcessor(BaseProcessor):
                 fieldnames: list[str] = [field[0] for field in sf.fields[1:]]
                 cca_data = pd.DataFrame(records, columns=fieldnames)
                 # Normalise column names so downstream configuration and validation align
-                cca_data = cca_data.rename(columns=self._column_renames(cca_data))
+                renames = self._column_renames(cca_data)
+                if renames:
+                    cca_data = cca_data.rename(columns=renames)
             logger.debug("Processed DBF CCA DataFrame head:\n{}", cca_data.head())
             return cca_data
         except Exception as e:
@@ -232,18 +234,17 @@ class ccAProcessor(BaseProcessor):
         self, conn: sqlite3.Connection, layer_name: str, value_cols: list[str], renames: dict[str, str]
     ) -> None:
         """Read explicit unit suffixes on matching ccA column titles in the optional schema extension."""
-        if (
-            conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE name = 'gpkg_data_columns' AND type IN ('table', 'view')"
-            ).fetchone()
-            is None
-        ):
+        schema_extension = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'gpkg_data_columns' AND type IN ('table', 'view')"
+        ).fetchone()
+        if schema_extension is None:
             return
 
-        for column, title in conn.execute(
+        titles = conn.execute(
             "SELECT column_name, title FROM gpkg_data_columns WHERE table_name = ? ORDER BY column_name, title",
             (layer_name,),
-        ):
+        ).fetchall()
+        for column, title in titles:
             if not isinstance(column, str) or column not in value_cols or not isinstance(title, str):
                 continue
             canonical = renames.get(column, column)
@@ -260,7 +261,8 @@ class ccAProcessor(BaseProcessor):
         cur = conn.execute(select_sql)
         cca_data = pd.DataFrame(cur.fetchall(), columns=[column[0] for column in cur.description])
         renames = self._column_renames(cca_data)
-        cca_data = cca_data.rename(columns=renames)
+        if renames:
+            cca_data = cca_data.rename(columns=renames)
         if "Chan ID" not in cca_data.columns:
             logger.error(
                 "process_gpkg: ccA layer {} in {} lacks required channel identifier", layer_name, self.file_path

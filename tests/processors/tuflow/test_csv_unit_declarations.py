@@ -21,9 +21,9 @@ def _write_source(path: Path, contents: str) -> BaseProcessor:
 def test_po_annotations_preserve_collection_results(tmp_path: Path, unit: str) -> None:
     source = tmp_path / "Model_01.0p_0060m_TP01_PO.csv"
     samples = "Index,0,5,-99999\nIndex,1,6,18\n"
-    unannotated = _write_source(source, "Index,Time,Flow,Water Level\nIndex,Time,Inlet (m/s),Gauge\n" + samples)
+    unannotated = _write_source(source, "Index,Time,Flow,Water Level\nIndex,Time,Time (s),Gauge\n" + samples)
     annotated = _write_source(
-        source, f"Index,Time (hour),Flow ({unit}),Water Level (metre)\nIndex,Time,Inlet (m/s),Gauge\n" + samples
+        source, f"Index,Time (hour),Flow ({unit}),Water Level (metre)\nIndex,Time,Time (s),Gauge\n" + samples
     )
 
     assert unannotated.processed
@@ -33,12 +33,14 @@ def test_po_annotations_preserve_collection_results(tmp_path: Path, unit: str) -
     assert annotated.source_column_units == {"Time": "hour"}
     assert annotated.source_measurement_units == {"Flow": unit, "Water Level": "metre"}
     assert annotated.expected_unit("Value", measurement="Flow") == "m³/s"
-    assert set(annotated.df["Location"]) == {"Inlet (m/s)", "Gauge"}
+    assert set(annotated.df["Location"]) == {"Time (s)", "Gauge"}
     pd.testing.assert_frame_equal(annotated.df, unannotated.df)
 
     expected, actual = ProcessorCollection(), ProcessorCollection()
     expected.add_processor(unannotated)
+    expected.add_processor(unannotated)
     actual.add_processor(annotated)
+    actual.add_processor(unannotated)
     pd.testing.assert_frame_equal(actual.po_combine(), expected.po_combine())
 
 
@@ -79,7 +81,9 @@ def test_1d_annotations_preserve_collection_results(tmp_path: Path, unit: str) -
 
     expected, actual = ProcessorCollection(), ProcessorCollection()
     expected.add_processor(unannotated)
+    expected.add_processor(unannotated)
     actual.add_processor(annotated)
+    actual.add_processor(unannotated)
     pd.testing.assert_frame_equal(actual.combine_1d_timeseries(), expected.combine_1d_timeseries())
 
 
@@ -113,3 +117,13 @@ def test_1d_rejects_incompatible_annotations(tmp_path: Path, suffix: str, header
     assert not processor.processed
     assert processor.input_health == "INVALID"
     assert processor.df.empty
+
+
+@pytest.mark.parametrize(("suffix", "label"), [("SQ", "SQ"), ("1d_L", "LC"), ("1d_TSMB", "MB")])
+def test_reporting_histories_keep_model_hours(tmp_path: Path, suffix: str, label: str) -> None:
+    source = tmp_path / f"Run_{suffix}.csv"
+    processor = _write_source(source, f"Run [Model],Time (h),{label} A [Run]\n1,0,5\n2,1,6\n")
+    assert processor.processed
+    assert processor.source_column_units == {"Time": "h"}
+    assert processor.df["Time"].tolist() == [0.0, 1.0]
+    processor.validate_source_units()

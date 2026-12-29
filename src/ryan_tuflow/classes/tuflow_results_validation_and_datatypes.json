@@ -101,6 +101,9 @@
       "Value": "float",
       "AbsValue": "float"
     },
+    "expected_column_units": {
+      "Time": "h"
+    },
     "processingParts": {
       "dataformat": "PO",
       "module": "other_processors"
@@ -704,6 +707,9 @@
       "Value": "float",
       "AbsValue": "float"
     },
+    "expected_column_units": {
+      "Time": "h"
+    },
     "processingParts": {
       "dataformat": "LossCoefficient",
       "module": "other_processors"
@@ -720,6 +726,9 @@
       "Type": "string",
       "Value": "float",
       "AbsValue": "float"
+    },
+    "expected_column_units": {
+      "Time": "h"
     },
     "processingParts": {
       "dataformat": "NodeMassBalanceHistory",

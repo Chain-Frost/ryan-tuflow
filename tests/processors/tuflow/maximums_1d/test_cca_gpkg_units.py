@@ -65,7 +65,9 @@ def test_cca_gpkg_declared_units_preserve_combined_results(tmp_path: Path, area_
     collection.add_processor(declared)
     combined = collection.combine_1d_maximums()
     pd.testing.assert_frame_equal(combined, baseline)
-    assert combined.loc[0, ["Chan ID", "Area_Max", "Dur_10pFull"]].tolist() == ["0001", 0.125, 1.75]
+    assert combined.loc[0, "Chan ID"] == "0001"
+    assert combined.loc[0, "Area_Max"] == 0.125
+    assert combined.loc[0, "Dur_10pFull"] == 1.75
 
 
 @pytest.mark.parametrize("unit", ["m", "ft²", "unrecognised"])
