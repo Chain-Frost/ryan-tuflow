@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from ryan_tuflow.functions.tuflow import po_timeseries_checks as ptc
 
@@ -379,3 +380,23 @@ def test_q_stability_projects_header_but_validates_entire_source(tmp_path: Path)
     assert ptc.analyze_stability_q_csv(source, config)[0].status == "MALFORMED_ROW"
     source.write_text(header + rows + "row,2,1,4,5\n", encoding="utf-8")
     assert ptc.analyze_stability_q_csv(source, config)[0].status == "INVALID_TIME_AXIS"
+
+
+def test_po_model_hours_include_both_window_endpoints(tmp_path: Path) -> None:
+    source = tmp_path / "Model_PO.csv"
+    header = "Index,Time,Flow\nIndex,Time,Gauge\n"
+    samples = "1,0,0\n2,0.25,4\n3,0.75,9\n4,1.5,7\n"
+    source.write_text(header + samples, encoding="utf-8")
+
+    hours, values = ptc.read_po_measurement(source, "Flow")
+    assert hours == [0.0, 0.25, 0.75, 1.5]
+    assert values == {"Gauge": [0.0, 4.0, 9.0, 7.0]}
+    hours, values = ptc.read_po_measurement(source, "Flow", start_h=0.25, end_h=0.75)
+    assert hours == [0.25, 0.75]
+    assert values == {"Gauge": [4.0, 9.0]}
+    assert hours[-1] - hours[0] == 0.5
+
+    # A duplicate timestamp outside the requested window invalidates the source.
+    source.write_text(header + samples + "5,1.5,8\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="INVALID_TIME_AXIS"):
+        ptc.read_po_measurement(source, "Flow", start_h=0.25, end_h=0.75)

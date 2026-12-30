@@ -926,3 +926,36 @@ def test_explicit_raster_nearest_breaks_rounded_midpoint_ties_and_prefers_exact_
         representative_output_file=str(representative_output),
     )
     np.testing.assert_array_equal(_read_raster(representative_output)[0], [expected, 0.2])
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected", "mask"),
+    [
+        (None, [8.0, NODATA, NODATA], [255, 0, 0]),
+        ("zero", [8.0, 4.0, NODATA], [255, 255, 0]),
+        ("exclude", [8.0, 6.0, NODATA], [255, 255, 0]),
+    ],
+)
+def test_arithmetic_mean_distinguishes_zero_from_absent_members(
+    tmp_path: Path,
+    policy: raster_operations.NodataPolicy | None,
+    expected: list[float],
+    mask: list[int],
+) -> None:
+    # Column 1 has sum 24 over three members. Column 2 has sum 12 over two
+    # valid members, including a measured zero. Column 3 is unsupported.
+    paths = [tmp_path / f"input_{index}.tif" for index in range(3)]
+    for path, row in zip(paths, ([4.0, 0.0, NODATA], [8.0, NODATA, NODATA], [12.0, 12.0, NODATA]), strict=True):
+        _write_raster(path, row)
+
+    def run(order: list[Path], name: str) -> None:
+        output = tmp_path / name
+        inputs = [str(path) for path in order]
+        if policy is None:
+            compute_stat("mean", inputs, str(output), mean_value_method="arithmetic")
+        else:
+            compute_stat("mean", inputs, str(output), mean_value_method="arithmetic", nodata_policy=policy)
+        _assert_value_output(output, [expected], [mask], nodata=NODATA)
+
+    run(paths, "forward.tif")
+    run(paths[::-1], "reverse.tif")
