@@ -10,6 +10,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from shutil import which
+from typing import cast
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
@@ -41,7 +42,7 @@ def published_versions(name: str) -> list[str]:
     if not isinstance(releases, dict) or not releases:
         message = "expected existing PyPI releases"
         raise ValueError(message)
-    return [str(key) for key in releases]
+    return list(cast("dict[str, object]", releases))
 
 
 def stamp(path: Path, version: str) -> None:

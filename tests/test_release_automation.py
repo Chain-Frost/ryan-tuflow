@@ -134,7 +134,11 @@ def test_restore_ci_calendar_wheel(tmp_path: Path, version: str) -> None:
 
 def test_release_tag_must_match_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     tags = [{"ref": "refs/tags/v26.12.30.11", "object": {"sha": "b" * 40}}]
-    monkeypatch.setattr(release_candidate, "github", lambda _endpoint: json.dumps(tags).encode())
+
+    def github(_endpoint: str) -> bytes:
+        return json.dumps(tags).encode()
+
+    monkeypatch.setattr(release_candidate, "github", github)
     release_candidate.check_tag(_CANDIDATE, "26.12.30.1")
     with pytest.raises(ValueError, match="tag conflict"):
         release_candidate.check_tag(_CANDIDATE, "26.12.30.11")
