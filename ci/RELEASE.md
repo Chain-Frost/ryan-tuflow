@@ -6,12 +6,21 @@ the recorded merge commit of a pull request to this repository's main branch.
 Adding the `skip-release` label or including `[skip release]` or
 `[skip-release]` in the merge commit message suppresses automatic publication.
 
-The main CI package job stamps `YY.M.D.RUN` into its local `pyproject.toml`
-before building. The date comes from the commit timestamp in UTC and `RUN`
-is the CI workflow run number. The publisher derives the same version from
-the source commit and CI run, and neither workflow commits the change. Failed
-job reruns reuse the build artifact from their run. A complete rerun replaces
-that run's artifact.
+The main package job uses the shared Ryan Tools allocator at the revision
+selected in the build workflow. It stamps the build checkout with `YY.M.D.N`
+using the Perth date at build time. The first revision each day is 1. On the
+transition day, allocation advances past the source, every PyPI version
+(including legacy CI run numbers) and calendar tags. A tagged commit reuses
+its version. The commit time still supplies the reproducible build epoch.
+Run `python -m ci.check_calendar` with the workflow's sparse checkout in
+`.release-tools` to check the allocator and the Perth date boundary.
+
+The publisher restores the tested version from the digest-verified single
+wheel before checking its internal metadata. It never reallocates at upload.
+A separate job checks the PyPI filename and SHA-256 before creating a
+lightweight `vYY.M.D.N` tag at the tested SHA. It never moves a tag.
+If tagging fails, rerun the failed tag job. An identical current release
+can also recover its tag on publisher retry without another upload.
 
 The existing publisher and PyPI Trusted Publishing environment handle both
 automatic and manual publication. Automatic publication requires a
