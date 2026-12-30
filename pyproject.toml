@@ -67,3 +67,19 @@ modules = [
   "ryan_tuflow.processors.tuflow.reporting_location_helpers",
   "ryan_tuflow.processors.tuflow.timeseries_helpers",
 ]
+methods = [
+  "ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.expected_unit",
+  "ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.record_source_unit",
+  "ryan_tuflow.processors.tuflow.base_processor.BaseProcessor.validate_source_units",
+  "ryan_tuflow.processors.tuflow.max_data_processor.MaxDataProcessor.read_maximums_csv",
+  "ryan_tuflow.processors.tuflow.maximums_1d.CmxProcessor.CmxProcessor.process",
+  "ryan_tuflow.processors.tuflow.maximums_1d.NmxProcessor.NmxProcessor.process",
+  "ryan_tuflow.processors.tuflow.maximums_1d.ccAProcessor.ccAProcessor.process",
+  "ryan_tuflow.processors.tuflow.maximums_1d.ccAProcessor.ccAProcessor.process_dbf",
+  "ryan_tuflow.processors.tuflow.maximums_1d.ccAProcessor.ccAProcessor.process_gpkg",
+  "ryan_tuflow.processors.tuflow.processor_collection.ProcessorCollection.combine_1d_maximums",
+  "ryan_tuflow.processors.tuflow.processor_collection.ProcessorCollection.combine_1d_timeseries",
+  "ryan_tuflow.processors.tuflow.processor_collection.ProcessorCollection.combine_raw",
+  "ryan_tuflow.processors.tuflow.processor_collection.ProcessorCollection.pomm_combine",
+  "ryan_tuflow.processors.tuflow.processor_collection.ProcessorCollection.po_combine",
+]

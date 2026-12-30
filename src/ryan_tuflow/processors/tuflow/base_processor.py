@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/base_processor.py
 
+"""Define common TUFLOW result processing and unit evidence."""
+
 from __future__ import annotations
 
 __lazy_modules__: list[str] = ["pandas"]
@@ -119,6 +121,7 @@ class BaseProcessor(ABC):
     expected_in_header: list[str] = field(init=False, default_factory=lambda: cast("list[str]", []))
 
     def __post_init__(self) -> None:
+        """Identify the source family and load its processing configuration."""
         self.file_name = self.file_path.name
         self.resolved_file_path = self.file_path.absolute()  # Preserve public attribute name for existing callers.
         self.source_at_processing = (
@@ -151,7 +154,31 @@ class BaseProcessor(ABC):
                 raise DataValidationError(msg) from exc
 
     def record_source_unit(self, column: str, unit: str, *, measurement: str | None = None) -> None:
-        """Check each declaration before retaining the first spelling for its quantity."""
+        """Validate and retain an explicit source unit for a result quantity.
+
+        Parameters
+        ----------
+        column : str
+            Canonical processed column name. For a mixed-measurement column
+            such as PO ``Value``, also supply the measurement name.
+        unit : str
+            Unit label as declared in the source file.
+        measurement : str, optional
+            Source quantity name, such as ``Flow``. The column must support
+            measurement-specific units in the registry when this is supplied.
+
+        Raises
+        ------
+        ValueError
+            If no expected unit is registered for the given quantity, or
+            the declaration requires rescaling or uses incompatible units.
+
+        Notes
+        -----
+        Checks every declaration and keeps the first accepted spelling in
+        ``source_column_units`` or ``source_measurement_units``. The
+        record describes the source's declaration. Values are kept as read.
+        """
         expected = self.expected_unit(column, measurement=measurement)
         key = measurement if measurement is not None else column
         if (
@@ -169,7 +196,20 @@ class BaseProcessor(ABC):
             raise ValueError(msg)
 
     def validate_source_units(self) -> None:
-        """Recheck mutable source evidence against the registry before combination or persistence."""
+        """Recheck recorded source declarations against the result registry.
+
+        Raises
+        ------
+        ValueError
+            If a recorded quantity is unsupported or its unit fails the
+            compatibility check for that quantity.
+
+        Notes
+        -----
+        Checks mutable evidence before combination or persistence.
+        An empty evidence mapping means that the source supplied no
+        usable declaration for those quantities.
+        """
         if not self.source_column_units and not self.source_measurement_units:
             return
         definition = Config.get_instance().data_types[self.data_type]
@@ -179,7 +219,32 @@ class BaseProcessor(ABC):
             self._check_source_unit(key, unit, definition.expected_measurement_units.get(key))
 
     def expected_unit(self, column: str, *, measurement: str | None = None) -> str | None:
-        """Return a registered schema unit; this does not verify the source file's units."""
+        """Look up the registered schema unit for a result quantity.
+
+        Parameters
+        ----------
+        column : str
+            Canonical processed column name.
+        measurement : str, optional
+            Measurement name for a column that can carry several quantities.
+
+        Returns
+        -------
+        str or None
+            The schema's unit label, or None when the quantity is not
+            registered for this result family.
+
+        Notes
+        -----
+        This lookup describes the schema. Use ``source_column_units`` and
+        ``source_measurement_units`` to inspect recorded source declarations.
+
+        Examples
+        --------
+        >>> processor = BaseProcessor.from_file(Path("Model_1d_Cmx.csv"))
+        >>> processor.expected_unit("Time"), processor.source_column_units
+        ('h', {})
+        """
         definition = Config.get_instance().data_types.get(self.data_type)
         return definition.expected_unit(column, measurement=measurement) if definition is not None else None
 
@@ -199,7 +264,7 @@ class BaseProcessor(ABC):
         *,
         include_path_columns: bool = True,
     ) -> BaseProcessor:
-        """Factory method to create the appropriate processor instance based on the file suffix."""
+        """Create the processor registered for the file suffix."""
         logger.debug("Attempting to process file: {}", file_path)
 
         # Use TuflowStringParser to determine data_type
@@ -522,11 +587,15 @@ class BaseProcessor(ABC):
     def filter_locations(self, locations: Collection[str] | None) -> frozenset[str]:
         """Filter processed rows by Location, or by another supported entity ID.
 
-        Args:
-            locations: Collection of location identifiers to retain.
+        Parameters
+        ----------
+        locations : collection of str or None
+            Location identifiers to retain. None leaves the selection unchanged.
 
-        Returns:
-            frozenset[str]: The normalized set of locations that were applied.
+        Returns
+        -------
+        frozenset of str
+            The normalized selection, even if no rows match.
         """
         normalized_locations: frozenset[str] = self.normalize_locations(locations=locations)
         if not normalized_locations:
@@ -698,10 +767,7 @@ class BaseProcessor(ABC):
         )
 
     def apply_output_transformations(self) -> None:
-        """Apply output column transformations:
-        - Checks if DataFrame is empty or if no output_columns are defined.
-        - Applies data types as specified in output_columns.
-        """
+        """Apply configured data types to nonempty output frames."""
         if self.df.empty:
             logger.warning(f"{self.file_name}: DataFrame is empty, skipping datatype transformations.")
             return
@@ -751,10 +817,14 @@ class BaseProcessor(ABC):
 
     def validate_data(self) -> bool:
         """Validate the processed data.
-        By default, just checks if DataFrame is non-empty, but can be overridden by subclasses.
 
-        Returns:
-            bool: True if data is valid, False otherwise.
+        The base checks require nonempty data and verify that any requested
+        entity filter was applied to the canonical identifiers.
+
+        Returns
+        -------
+        bool
+            True if data is valid, False otherwise.
         """
         if self.df.empty:
             logger.warning(f"{self.file_name}: DataFrame is empty for file: {self.log_path}")
@@ -770,11 +840,15 @@ class BaseProcessor(ABC):
     def check_headers_match(self, test_headers: list[str]) -> bool:
         """Check if the CSV headers match the expected headers.
 
-        Args:
-            test_headers (list[str]): The headers from the CSV file.
+        Parameters
+        ----------
+        test_headers : list of str
+            The headers from the CSV file.
 
-        Returns:
-            bool: True if headers match, False otherwise.
+        Returns
+        -------
+        bool
+            True if headers match, False otherwise.
         """
         if self.columns_to_use:
             expected = list(self.columns_to_use.keys())
@@ -818,12 +892,12 @@ class BaseProcessor(ABC):
         the expected columns, loads the file and validates the header order
         before storing the DataFrame on the object.
 
-        Returns:
-            ProcessorStatus: ``ProcessorStatus.SUCCESS`` if the CSV was loaded
-            successfully. ``ProcessorStatus.EMPTY_DATAFRAME`` signals a file
-            without data, ``ProcessorStatus.HEADER_MISMATCH`` indicates the
-            headers did not align with the configuration and
-            ``ProcessorStatus.FAILURE`` captures read failures.
+        Returns
+        -------
+        ProcessorStatus
+            SUCCESS for a loaded frame, EMPTY_DATAFRAME for a parsed file
+            without data, HEADER_MISMATCH for a failed header check, or
+            FAILURE for a read error.
         """
         usecols: list[str] = list(self.columns_to_use.keys())
         dtype: dict[str, str] = {col: self.columns_to_use[col] for col in usecols}
@@ -855,12 +929,17 @@ class BaseProcessor(ABC):
     def apply_dtype_mapping(self, dtype_mapping: dict[str, str], context: str = "") -> None:
         """Apply dtype mapping to the DataFrame.
 
-        Args:
-            dtype_mapping (dict[str, str]): Mapping of column names to data types.
-            context (str): Contextual information for logging.
+        Parameters
+        ----------
+        dtype_mapping : dict of str to str
+            Data types keyed by column name.
+        context : str, optional
+            Context for logging.
 
-        Raises:
-            ProcessorError: If :meth:`pandas.DataFrame.astype` fails for any column.
+        Raises
+        ------
+        ProcessorError
+            If :meth:`pandas.DataFrame.astype` fails for any column.
         """
         try:
             self.df = self.df.astype(dtype=dtype_mapping)
@@ -878,12 +957,17 @@ class BaseProcessor(ABC):
     def separate_metrics(self, metric_columns: dict[str, str], new_columns: dict[str, Any]) -> pd.DataFrame:
         """Separate metrics into distinct rows based on provided column mappings.
 
-        Args:
-            metric_columns (dict[str, str]): Mapping of original columns to new columns.
-            new_columns (dict[str, Any]): Additional columns to add with default values.
+        Parameters
+        ----------
+        metric_columns : dict of str to str
+            Output metric column names keyed by original column name.
+        new_columns : dict of str to object
+            Default values keyed by additional column name.
 
-        Returns:
-            pd.DataFrame: Reshaped DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            Concatenated metric rows in mapping order.
         """
         reshaped_dfs: list[pd.DataFrame] = []
         for original, new in metric_columns.items():

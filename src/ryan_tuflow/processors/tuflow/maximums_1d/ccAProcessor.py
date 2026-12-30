@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/maximums_1d/ccAProcessor.py
 
+"""Read TUFLOW culvert capacity attributes."""
+
 __lazy_modules__ = ["pandas"]
 import re
 import shutil
@@ -29,10 +31,20 @@ class ccAProcessor(BaseProcessor):
     _SHAPEFILE_COLUMN_RENAMES: ClassVar[dict[str, str]] = {"Dur_10pFul": "Dur_10pFull"}
 
     def process(self) -> None:
-        """Process the CCA file (DBF or GPKG) and return a cleaned DataFrame.
+        """Read culvert capacity attributes from a DBF or GeoPackage.
 
-        Sets:
-            pd.DataFrame: Processed CCA data.
+        Notes
+        -----
+        Writes ``df`` with ``Chan ID``, available capacity fields and
+        run/source metadata. The schema expects the area fields in m²,
+        ``Sur_CD`` in m, ``Dur_*`` and ``TFirst_Sur`` in model hours,
+        and the ``pFull_Max``, ``pTime_Full`` and ``pTime_Sur`` fields
+        in percent. Values are carried through in source units without
+        rescaling. See :meth:`process_gpkg` for explicit unit evidence.
+
+        Sets ``processed`` on success. Read and validation failures leave
+        an empty frame. An active selection with no channels sets
+        ``filtered_empty``.
         """
         logger.debug("Starting processing of CCA file: {}", self.log_path)
         self.reset_processing_state()
@@ -99,10 +111,20 @@ class ccAProcessor(BaseProcessor):
         return rename_map
 
     def process_dbf(self) -> pd.DataFrame:
-        """Process a DBF CCA file.
+        """Read the DBF capacity attributes in record order.
 
-        Returns:
-            pd.DataFrame: Processed DBF CCA data.
+        Returns
+        -------
+        pandas.DataFrame
+            Source attributes with ``Channel`` and ``Dur_10pFul``
+            standardized to ``Chan ID`` and ``Dur_10pFull`` when the
+            canonical field is absent. Values retain their source units.
+            Returns an empty frame on a read failure.
+
+        Notes
+        -----
+        The DBF reader supplies no explicit unit declarations. Call
+        :meth:`process` to apply channel selection and output validation.
         """
         logger.debug("Processing DBF CCA file: {}", self.log_path)
         try:
@@ -281,7 +303,28 @@ class ccAProcessor(BaseProcessor):
         return cca_data
 
     def process_gpkg(self) -> pd.DataFrame:
-        """Read one unambiguous ccA layer from a consistent committed, read-only SQLite snapshot."""
+        """Read capacity attributes from a committed GeoPackage snapshot.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Attributes in database query order, excluding the registered
+            geometry and SQLite integer primary-key columns. Canonical
+            field names are used where applicable. Returns an empty frame
+            for an unreadable source, an unsafe snapshot, a missing or
+            ambiguous ccA layer, invalid layer metadata, or invalid units.
+
+        Notes
+        -----
+        Requires one feature layer with a name ending in ``1d_ccA_L``.
+        Reads attribute values from a temporary, read-only SQLite snapshot
+        and preserves their units. Optional schema-extension titles with
+        matching field names and parenthesized or bracketed units supply
+        explicit evidence in ``source_column_units``. Missing titles
+        leave the units unverified, while an incompatible declared unit
+        marks the input as invalid. Call :meth:`process` to apply channel
+        selection and output validation.
+        """
         self.source_column_units.clear()
         path = self.file_path
         if not path.is_file():

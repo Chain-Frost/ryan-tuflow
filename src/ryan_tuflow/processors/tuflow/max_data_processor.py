@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/max_data_processor.py
 
+"""Read TUFLOW maximums CSV inputs."""
+
 __lazy_modules__ = ["pandas"]
 
 from typing import Any, cast
@@ -14,7 +16,24 @@ class MaxDataProcessor(BaseProcessor):
     """Intermediate base class for processing maximum data types."""
 
     def read_maximums_csv(self) -> ProcessorStatus:
-        """Read a ``Maximums``/``ccA`` CSV into :attr:`df` using configuration metadata."""
+        """Read configured maximums fields while retaining the source values.
+
+        Returns
+        -------
+        ProcessorStatus
+            SUCCESS after storing data in ``df``, EMPTY_DATAFRAME for a
+            parsed table with no rows, HEADER_MISMATCH for a parsed header
+            that fails validation, or FAILURE if reading or dtype conversion
+            fails.
+
+        Notes
+        -----
+        Uses the registry's source column names and dtypes. Keeps a shallow
+        copy of the nonempty parsed input in ``raw_df`` before header
+        validation. Source units, missing values and signs pass through the
+        parser. The calling processor reshapes the frame and applies any
+        location filter after its identifiers have been normalized.
+        """
         usecols: list[str] = list(self.columns_to_use.keys())
         dtype_mapping: dict[str, str] = {column: dtype for column, dtype in self.columns_to_use.items() if dtype}
 

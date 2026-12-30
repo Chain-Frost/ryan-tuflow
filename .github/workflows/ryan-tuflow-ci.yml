@@ -144,7 +144,7 @@ jobs:
       - name: Verify provider after resolution
         working-directory: .support
         run: python repo-scripts/vendor_pytuflow_wheel.py --installed
-      - uses: Chain-Frost/ryan-tools/.github/actions/specialist-runtime@def877c0a33a3e2618aacbebae3c2731bcf52449
+      - uses: Chain-Frost/ryan-tools/.github/actions/specialist-runtime@8923d36cf6977f34c2724e163df1335baea3dd10
         with:
           python: ${{ matrix.python }}
   typing:
