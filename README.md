@@ -143,6 +143,7 @@ Add an extra inside the package requirement when needed, for example
 `ryan-tuflow[full]`.
 
 ## Validation and related projects
+[Raster and clock evidence](docs/RASTER_AND_CLOCK_EVIDENCE.md) records ensemble, timing and unit checks.
 
 This repository owns TUFLOW result readers, the processor registry and
 model-specific raster logic. See [processor development](docs/PROCESSORS.md)
