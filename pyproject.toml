@@ -59,7 +59,10 @@ markers = [
 ]
 
 [tool.scientific-docstrings]
+minimum-contracts = 45
+minimum-examples = 8
 modules = [
+  "ryan_tuflow.functions.tuflow.grid_review",
   "ryan_tuflow.functions.tuflow.peak_membership",
   "ryan_tuflow.functions.tuflow.po_timeseries_checks",
   "ryan_tuflow.functions.tuflow.po_vector_units",

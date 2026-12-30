@@ -21,7 +21,7 @@ def parse_reporting_numbers(values: pd.Series, *, column: str, allow_missing: bo
     Returns
     -------
     pandas.Series
-        float64 measurements with original index, sign and units. Blank
+        Measurements stored as float64 with original index, sign and units. Blank
         values, ten asterisks and -99999 are represented as NaN.
 
     Raises
