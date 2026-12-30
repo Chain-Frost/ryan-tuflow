@@ -192,7 +192,7 @@ class POMMProcessor(BaseProcessor):
             self.processed = True
             self._log_processing_result()
 
-        except Exception:
+        except Exception:  # noqa: BLE001 - isolate failed source files and mark them invalid for batch processing
             logger.exception(f"{self.log_path}: Failed in POMMProcessor.process()")
             self.input_health = "INVALID"
             self.df = pd.DataFrame()

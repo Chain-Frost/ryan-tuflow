@@ -99,13 +99,11 @@ class ccAProcessor(BaseProcessor):
 
     def _column_renames(self, df: pd.DataFrame) -> dict[str, str]:
         """Map truncated or variant columns to their output names."""
-        rename_map: dict[str, str] = {}
-        for source, target in self._COLUMN_RENAMES.items():
-            if source in df.columns and target not in df.columns:
-                rename_map[source] = target
-        for truncated, full in self._SHAPEFILE_COLUMN_RENAMES.items():
-            if truncated in df.columns and full not in df.columns:
-                rename_map[truncated] = full
+        rename_map = {
+            source: target
+            for source, target in (*self._COLUMN_RENAMES.items(), *self._SHAPEFILE_COLUMN_RENAMES.items())
+            if source in df.columns and target not in df.columns
+        }
         if rename_map:
             logger.debug("{}: Renaming columns for consistency: {}", self.file_name, rename_map)
         return rename_map

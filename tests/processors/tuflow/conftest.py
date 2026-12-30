@@ -1,6 +1,6 @@
 import os
-from collections.abc import Generator
-from contextlib import contextmanager
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
@@ -34,7 +34,7 @@ def sample_data_path() -> Path:
 
 
 @pytest.fixture
-def create_dummy_csv(tmp_path: Path):
+def create_dummy_csv(tmp_path: Path) -> Callable[[str, str], Path]:
     """
     Factory fixture to create a CSV file with specific name and content.
     """
@@ -49,11 +49,11 @@ def create_dummy_csv(tmp_path: Path):
 
 
 @pytest.fixture
-def change_cwd():
+def change_cwd() -> Callable[[Path], AbstractContextManager[None]]:
     """Fixture that returns a context manager to temporarily change the working directory."""
 
     @contextmanager
-    def _change_cwd(path: Path):
+    def _change_cwd(path: Path) -> Generator[None]:
         original_cwd = Path.cwd()
         os.chdir(path)
         try:
