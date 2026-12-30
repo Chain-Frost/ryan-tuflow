@@ -1,0 +1,28 @@
+[
+  {
+    "id": "tuflow.parse_run",
+    "module": "ryan_tuflow.classes.tuflow_string_classes",
+    "function": "TuflowStringParser",
+    "title": "Identify a TUFLOW run from its result filename",
+    "keywords": [
+      "TUFLOW filename",
+      "parse event duration",
+      "temporal pattern",
+      "AEP"
+    ],
+    "inputs": {
+      "path": "Result path with event, duration and pattern tokens. No file access."
+    },
+    "result": {
+      "data_type": "Result code",
+      "aep": "Event label",
+      "duration": "Duration token (m denotes minutes)",
+      "tp": "Temporal pattern token"
+    },
+    "limits": "Check naming conventions before interpreting labels as physical quantities.",
+    "example": "from pathlib import Path\n\nfrom ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser\n\nrun = TuflowStringParser(Path(\"M11_01p_00120m_TP01_1d_Q.csv\"))\nprint(run.data_type, run.aep, run.duration, run.tp)\nassert f\"{run.data_type} {run.aep} {run.duration} {run.tp}\" == \"Q 01p 00120m TP01\"\n",
+    "expected": "Q 01p 00120m TP01",
+    "requires": [],
+    "native": false
+  }
+]
