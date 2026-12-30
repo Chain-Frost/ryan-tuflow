@@ -13,13 +13,57 @@ from pandas import Series
 
 
 def is_water_level_measurement(name: str) -> bool:
-    """Identify levels using the -99999 dry sentinel, not negative discharge."""
+    """Identify measurement names that use the dry water-level sentinel.
+
+    Parameters
+    ----------
+    name : str
+        Source quantity label, compared after case folding and removing
+        nonalphanumeric characters.
+
+    Returns
+    -------
+    bool
+        True for H, HU, HD, US_H, DS_H and names containing 'water level'
+        after normalisation.
+    """
     normalized = "".join(char for char in name.casefold() if char.isalnum())
     return "waterlevel" in normalized or normalized in {"h", "hu", "hd", "ush", "dsh"}
 
 
 def clean_hydraulic_samples(values: Series, *, measurement: str) -> tuple[Series, dict[str, int]]:
-    """Return numeric readings and rejected-sample reasons without replacing missing with zero."""
+    """Parse hydraulic samples and count rejected readings.
+
+    Parameters
+    ----------
+    values : pandas.Series
+        Source readings in their original measurement units.
+    measurement : str
+        Measurement label used to recognise water levels.
+
+    Returns
+    -------
+    numbers : pandas.Series
+        Numeric samples in source order and units, with rejected values
+        retained as missing entries.
+    reasons : dict of str to int
+        Nonzero rejected-sample counts by reason: missing, malformed_numeric,
+        nonfinite or no_data.
+
+    Notes
+    -----
+    Ten asterisks indicate no data. A value of -99999 is also no data
+    for water levels. Finite signed discharges remain valid.
+
+    Examples
+    --------
+    >>> readings = pd.Series(["-99999", "1.25", "**********"])
+    >>> levels, reasons = clean_hydraulic_samples(readings, measurement="Water Level")
+    >>> levels.isna().tolist()
+    [True, False, True]
+    >>> reasons
+    {'no_data': 2}
+    """
     numbers = pd.to_numeric(values, errors="coerce")
     finite = np.isfinite(numbers.to_numpy(dtype="float64", na_value=np.nan))
     is_level = is_water_level_measurement(measurement)
@@ -46,12 +90,23 @@ def clean_hydraulic_samples(values: Series, *, measurement: str) -> tuple[Series
 
 
 def has_consistent_csv_widths(path: Path) -> bool:
-    """Check original CSV row widths when missing fields may conceal truncation.
+    """Check that the source CSV records have a consistent field count.
 
-    Pandas pads truncated rows with NaN, making a shortened source record
-    indistinguishable from an explicitly blank measurement in a DataFrame.
-    Check frames with missing cells and all-invalid/absent-selection outcomes;
-    complete numeric frames do not require an additional file scan.
+    Parameters
+    ----------
+    path : pathlib.Path
+        UTF-8 CSV file to check.
+
+    Returns
+    -------
+    bool
+        True when at least one record is present and all nonempty records
+        have the same field count. False for an unreadable or malformed file.
+
+    Notes
+    -----
+    Checks the raw source so truncated records can be distinguished
+    from explicitly empty measurement cells.
     """
     try:
         with path.open(encoding="utf-8", newline="") as source:

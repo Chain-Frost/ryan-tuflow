@@ -41,7 +41,19 @@ MALFORMED_INPUT_STATUSES: frozenset[str] = frozenset(
 
 
 def describe_invalid_input(rows: Sequence[dict[str, object]]) -> str:
-    """Summarise distinct failures from one CSV, including any missing required locations."""
+    """Summarise invalid input findings for one CSV.
+
+    Parameters
+    ----------
+    rows : sequence of dict
+        Report records with input_health, status and optional rejection_reasons.
+
+    Returns
+    -------
+    str
+        Distinct rejection messages in lexical order, or INVALID_INPUT when
+        no specific failure is recorded.
+    """
     reasons: set[str] = set()
     for row in rows:
         status = str(row.get("status") or "INVALID_INPUT")
@@ -56,6 +68,12 @@ def describe_invalid_input(rows: Sequence[dict[str, object]]) -> str:
 
 @dataclass(frozen=True, slots=True)
 class PeakCheckConfig:
+    """Select PO series and configure peak-timing warnings.
+
+    Warning distances are measured in model hours. The flatness tolerance
+    uses each series' measurement units.
+    """
+
     datatype_include: Sequence[str]
     datatype_case_sensitive: bool
     location_include: Sequence[str]
@@ -68,6 +86,12 @@ class PeakCheckConfig:
 
 @dataclass(frozen=True, slots=True)
 class StabilityCheckConfig:
+    """Select series and configure the sign-change screening heuristic.
+
+    Flatness and absolute step tolerances use measurement units. The
+    relative step tolerance is a fraction of the series range.
+    """
+
     datatype_include: Sequence[str]
     datatype_case_sensitive: bool
     location_include: Sequence[str]
@@ -82,6 +106,12 @@ class StabilityCheckConfig:
 
 @dataclass(slots=True)
 class PeakCheckResult:
+    """Retain peak timing, end-of-record deviation and input health.
+
+    Times are model hours and measurements use source units. The endpoint
+    deviation can also be reported as a percentage of peak deviation.
+    """
+
     file: str
     run_code: str
     run_meta: dict[str, str]
@@ -106,6 +136,12 @@ class PeakCheckResult:
 
 @dataclass(slots=True)
 class StabilityCheckResult:
+    """Retain sample coverage, successive differences and input health.
+
+    Time values are model hours. Value ranges, differences and the applied
+    step tolerance use source measurement units.
+    """
+
     file: str
     run_code: str
     run_meta: dict[str, str]
@@ -134,6 +170,8 @@ class StabilityCheckResult:
 
 @dataclass(slots=True)
 class PoCsvData:
+    """Hold parsed PO observations and the end of the model-hour clock."""
+
     df: DataFrame
     time_hours: Series
     end_row_idx: int
@@ -142,11 +180,26 @@ class PoCsvData:
 
 @dataclass(slots=True)
 class QCsvData:
+    """Hold parsed Q observations and their model-hour clock."""
+
     df: DataFrame
     time_hours: Series
 
 
 def parse_run_meta_from_filename(path: Path) -> dict[str, str]:
+    """Extract TUFLOW run identifiers from a source filename.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Source path with event and run metadata in its filename.
+
+    Returns
+    -------
+    dict of str to str
+        Run identifiers and available event fields, including numeric event
+        duration in minutes stored as text, where available.
+    """
     p = tsc.TuflowStringParser(file_path=path)
     meta: dict[str, str] = {
         "data_type": str(p.data_type) if p.data_type is not None else "",
@@ -186,10 +239,28 @@ def add_missing_po_locations(
     required: Sequence[str],
     case_sensitive: bool,
 ) -> None:
-    """Append one diagnostic per absent location after filtering a single PO file.
+    """Append diagnostics for required locations missing after selection.
 
-    A selected column establishes presence only. Sample quality and hydraulic
-    findings are reported independently. A parser failure cannot prove absence.
+    Parameters
+    ----------
+    rows : list of dict
+        Single-file report records to extend in place.
+    path : pathlib.Path
+        Two-header TUFLOW plot output (PO) CSV file.
+    required : sequence of str
+        Required nonblank location names.
+    case_sensitive : bool
+        Require matching case for location names.
+
+    Raises
+    ------
+    ValueError
+        If required is a string or contains a blank name.
+
+    Notes
+    -----
+    A selected column establishes location presence regardless of sample
+    quality. A known parser failure suppresses missing-location findings.
     """
     if isinstance(required, str) or any(not name.strip() for name in required):
         msg = "required_po_locations must be a sequence of non-blank location names."
@@ -664,6 +735,35 @@ def _evaluate_stability_series(
 
 
 def analyze_peak_csv(path: Path, config: PeakCheckConfig) -> list[PeakCheckResult]:
+    """Check peak timing relative to the end of a TUFLOW PO record.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Two-header TUFLOW plot output (PO) CSV file.
+    config : PeakCheckConfig
+        Quantity and location selectors, warning distances in model hours,
+        and flatness tolerance in measurement units.
+
+    Returns
+    -------
+    list of PeakCheckResult
+        Peak and endpoint diagnostics in source measurement units, with times
+        in model hours and end deviation expressed as a percentage of peak
+        deviation where defined. Includes input-health diagnostics.
+
+    Raises
+    ------
+    ValueError
+        If tolerances are negative or nonfinite, or the shorter warning
+        threshold exceeds the longer threshold.
+
+    Notes
+    -----
+    Selects the largest absolute deviation from the first valid sample,
+    using the earliest sample on a tie. The endpoint is the final model
+    time. A rejected final reading leaves endpoint measurements missing.
+    """
     _check_peak_config(config)
     results: list[PeakCheckResult] = []
 
@@ -831,6 +931,37 @@ def analyze_peak_csv(path: Path, config: PeakCheckConfig) -> list[PeakCheckResul
 
 
 def analyze_stability_csv(path: Path, config: StabilityCheckConfig) -> list[StabilityCheckResult]:
+    """Check selected PO series for repeated changes in direction.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Two-header TUFLOW plot output (PO) CSV file.
+    config : StabilityCheckConfig
+        Selectors, minimum point count, sign-change threshold and tolerances.
+        Flat and absolute step tolerances use the series units, and relative
+        step tolerance is dimensionless.
+
+    Returns
+    -------
+    list of StabilityCheckResult
+        Selected series diagnostics including time span in model hours and
+        value statistics in source units. Includes input-health findings
+        and can return a file-level diagnostic on invalid input.
+
+    Raises
+    ------
+    ValueError
+        If tolerances are negative or nonfinite, the minimum point count
+        is below two, or the allowed number of sign changes is negative.
+
+    Notes
+    -----
+    Counts changes in the sign of successive retained sample differences
+    after excluding differences at or below the larger of the absolute
+    step tolerance and the relative step tolerance times the value range.
+    Differences are per sample and can span gaps in the data.
+    """
     _check_stability_config(config)
     results: list[StabilityCheckResult] = []
 
@@ -888,6 +1019,37 @@ def analyze_stability_csv(path: Path, config: StabilityCheckConfig) -> list[Stab
 
 
 def analyze_stability_q_csv(path: Path, config: StabilityCheckConfig) -> list[StabilityCheckResult]:
+    """Check selected Q series for repeated changes in the sign of discharge increments.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        TUFLOW discharge (Q) CSV file with a model-time column in hours.
+    config : StabilityCheckConfig
+        Selectors, minimum point count, sign-change threshold and tolerances.
+        Flat and absolute step tolerances use the series units, and relative
+        step tolerance is dimensionless.
+
+    Returns
+    -------
+    list of StabilityCheckResult
+        Selected series diagnostics including time span in model hours and
+        value statistics in source units. Includes input-health findings
+        and can return a file-level diagnostic on invalid input.
+
+    Raises
+    ------
+    ValueError
+        If tolerances are negative or nonfinite, the minimum point count
+        is below two, or the allowed number of sign changes is negative.
+
+    Notes
+    -----
+    Counts changes in the sign of successive retained sample differences
+    after excluding differences at or below the larger of the absolute
+    step tolerance and the relative step tolerance times the value range.
+    Differences are per sample and can span gaps in the data.
+    """
     _check_stability_config(config)
     results: list[StabilityCheckResult] = []
 
@@ -952,10 +1114,36 @@ def analyze_stability_q_csv(path: Path, config: StabilityCheckConfig) -> list[St
 
 
 def flatten_peak_results(results: Sequence[PeakCheckResult]) -> list[dict[str, object]]:
+    """Expand peak diagnostics and run metadata into tabular records.
+
+    Parameters
+    ----------
+    results : sequence of PeakCheckResult
+        Peak diagnostics in output order.
+
+    Returns
+    -------
+    list of dict
+        Rows with run metadata expanded into columns. Colliding metadata keys
+        receive the _meta suffix.
+    """
     return [_flatten_result(result) for result in results]
 
 
 def flatten_stability_results(results: Sequence[StabilityCheckResult]) -> list[dict[str, object]]:
+    """Expand stability diagnostics and run metadata into tabular records.
+
+    Parameters
+    ----------
+    results : sequence of StabilityCheckResult
+        Stability diagnostics in output order.
+
+    Returns
+    -------
+    list of dict
+        Rows with run metadata expanded into columns. Colliding metadata keys
+        receive the _meta suffix.
+    """
     return [_flatten_result(result) for result in results]
 
 
@@ -974,7 +1162,31 @@ def _flatten_result(result: PeakCheckResult | StabilityCheckResult) -> dict[str,
 def normalize_result_types(
     result_types: Sequence[str] | None, accepted: tuple[str, ...], default: tuple[str, ...], *, strict: bool = False
 ) -> tuple[str, ...]:
-    """Normalize result families, rejecting explicit empty or invalid selections in strict mode."""
+    """Resolve case-insensitive time-series result family selections.
+
+    Parameters
+    ----------
+    result_types : sequence of str or None
+        Requested family labels. The token 'all' adds every accepted
+        family in accepted order. None selects defaults.
+    accepted : tuple of str
+        Supported canonical family labels.
+    default : tuple of str
+        Fallback family labels.
+    strict : bool, optional
+        Reject unsupported labels and an empty explicit selection.
+
+    Returns
+    -------
+    tuple of str
+        Canonical selected labels, deduplicated in selection order, or the
+        default labels if no selection survives permissive parsing.
+
+    Raises
+    ------
+    ValueError
+        If strict mode encounters an unsupported or empty selection.
+    """
     if result_types is None:
         return default
 
@@ -1012,7 +1224,22 @@ def collect_timeseries_files(
     result_types: Sequence[str],
     result_type_globs: dict[str, str],
 ) -> list[tuple[Path, str]]:
-    """Find timeseries files across multiple result types, rejecting invalid input roots."""
+    """Discover files for selected time-series families.
+
+    Parameters
+    ----------
+    paths_to_process : sequence of pathlib.Path
+        Root directories searched recursively.
+    result_types : sequence of str
+        Result families to search for.
+    result_type_globs : dict of str to str
+        Mapping from supported result family to filename glob.
+
+    Returns
+    -------
+    list of tuple
+        Sorted, distinct pairs of matched path and result family.
+    """
     validate_discovery_settings(
         paths_to_process=paths_to_process,
         selected_data_types=result_types,
@@ -1037,12 +1264,39 @@ def collect_timeseries_files(
 
 
 def collect_po_csv_files(paths_to_process: Sequence[Path], csv_glob: str) -> list[Path]:
-    """Find PO CSV files matching a glob."""
+    """Discover PO CSV files within the requested directories.
+
+    Parameters
+    ----------
+    paths_to_process : sequence of pathlib.Path
+        Root directories searched recursively.
+    csv_glob : str
+        Filename glob for PO CSV discovery.
+
+    Returns
+    -------
+    list of pathlib.Path
+        Matched paths, sorted by path.
+    """
     return [path for path, _ in collect_timeseries_files(paths_to_process, ("PO",), {"PO": csv_glob})]
 
 
 def order_dataframe_columns(df: pd.DataFrame, first_cols: list[str]) -> pd.DataFrame:
-    """Reorder a DataFrame so specific columns come first if they exist."""
+    """Move selected columns to the front of a table.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Table in original column order.
+    first_cols : list of str
+        Requested leading column names in order.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Table with the existing requested columns first, followed by the
+        remaining columns in original order. Empty tables are returned as is.
+    """
     if df.empty:
         return df
     ordered: list[str] = [c for c in first_cols if c in df.columns] + [c for c in df.columns if c not in first_cols]
@@ -1080,7 +1334,28 @@ def _wave_po_columns(path: Path, measurement: str) -> dict[str, tuple[int, str]]
 
 
 def select_po_locations(available: Iterable[str], requested: Iterable[str] | None) -> tuple[str, ...]:
-    """Return requested exact labels in source order and reject missing locations."""
+    """Select exact PO location labels in source order.
+
+    Parameters
+    ----------
+    available : iterable of str
+        Source location labels in their original order.
+    requested : iterable of str or None
+        Requested labels, stripped before case-sensitive matching.
+        None selects all source locations.
+
+    Returns
+    -------
+    tuple of str
+        Selected labels in source order.
+
+    Raises
+    ------
+    TypeError
+        If requested is a single string.
+    ValueError
+        If an explicit request is empty or a requested label is missing.
+    """
     labels = tuple(available)
     if requested is None:
         return labels
@@ -1095,7 +1370,34 @@ def select_po_locations(available: Iterable[str], requested: Iterable[str] | Non
 
 
 def po_time_slice(hours: Sequence[float], start_h: float | None, end_h: float | None) -> slice:
-    """Locate an inclusive model-hour window on an already validated source clock."""
+    """Locate an inclusive model-hour window.
+
+    Parameters
+    ----------
+    hours : sequence of float
+        Finite, strictly increasing source clock values in model hours,
+        validated by the caller.
+    start_h : float or None
+        Inclusive lower bound in model hours, or None for no lower bound.
+    end_h : float or None
+        Inclusive upper bound in model hours, or None for no upper bound.
+
+    Returns
+    -------
+    slice
+        Slice selecting the observations within the closed time window.
+
+    Raises
+    ------
+    ValueError
+        If either bound is nonfinite, the bounds are reversed, or the
+        window contains no observations.
+
+    Examples
+    --------
+    >>> po_time_slice([0.0, 0.5, 1.0, 1.5], 0.5, 1.0)
+    slice(1, 3, None)
+    """
     if any(value is not None and not isfinite(value) for value in (start_h, end_h)) or (
         start_h is not None and end_h is not None and start_h > end_h
     ):
@@ -1117,10 +1419,41 @@ def read_po_measurement(
     start_h: float | None = None,
     end_h: float | None = None,
 ) -> tuple[list[float], dict[str, list[float]]]:
-    """Project one measurement and optional locations before materializing CSV columns.
+    """Read one measurement over a model-hour window from PO CSV.
 
-    The complete source clock, row widths and measurement labels are checked.
-    Window bounds are inclusive model hours. Keep rejected ordinates as NaN.
+    Parameters
+    ----------
+    path : pathlib.Path
+        Two-header TUFLOW plot output (PO) CSV file.
+    measurement : str
+        Measurement label in the source header, matched without case.
+    locations : iterable of str or None, optional
+        Exact location labels. None reads every location for the
+        selected quantity.
+    start_h : float or None, optional
+        Inclusive lower bound in model hours, or None for no lower bound.
+    end_h : float or None, optional
+        Inclusive upper bound in model hours, or None for no upper bound.
+
+    Returns
+    -------
+    hours : list of float
+        Source observations in model hours within the inclusive window.
+    records : dict of str to list of float
+        Readings keyed by location in source order, in source units,
+        aligned to the clock. Rejected readings remain NaN.
+
+    Raises
+    ------
+    TypeError
+        A single string was supplied instead of a collection of locations.
+    ValueError
+        Invalid PO data, clock, measurement, location selection or time window.
+
+    Notes
+    -----
+    Validates the complete source clock and row widths, including rows
+    outside the selected window.
     """
     available = _wave_po_columns(path, measurement)
     names = select_po_locations(available, locations)

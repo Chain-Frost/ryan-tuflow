@@ -69,3 +69,12 @@ python -I -m pytest -q -s -rs tests/functions/tuflow/test_asc_to_asc_executable_
 Require eight passes and no skips. Save the executable hash, wheel version, console output and XML.
 Compare clean cells and shared NoData with exact ties for all four statistics, including masks,
 geometry and selected source identifiers. Differences need review before any change to tolerances.
+
+## Scientific docstrings
+
+Follow the [shared NumPy documentation standard](https://github.com/Chain-Frost/ryan-tools/blob/main/docs/DEVELOPMENT_GUIDE.md#scientific-documentation-standard).
+Record units, assumptions, source evidence, bounds and result interpretation in the owning function.
+Keep deterministic examples small and use regression tests for numerical qualification.
+Add import-safe modules to both the scientific-docstrings list in pyproject.toml and the Ruff NumPy
+scope in ruff.toml. The pinned specialist runtime action checks public functions and runs those
+examples against the installed wheel once on Windows Python 3.11. Keep numpydoc out of runtime extras.
