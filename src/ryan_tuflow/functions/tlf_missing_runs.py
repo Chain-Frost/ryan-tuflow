@@ -130,7 +130,9 @@ def analyze_missing_runs(df: pd.DataFrame) -> AnalysisResult:
     completed: list[CompletedSet] = []
     outstanding: list[OutstandingSet] = []
 
-    for (trc, dur, aep), sub in work.groupby(["trim_run_code", "Duration", "AEP"], dropna=False, sort=True):
+    for (trc, dur, aep), sub in work.groupby(
+        ["trim_run_code", "Duration", "AEP"], dropna=False, sort=True, observed=True
+    ):
         present = set(sub["TP"].unique().tolist())
         missing: list[ExpectedTP] = [tp for tp in EXPECTED_TPS if tp not in present]
         if not missing:
@@ -221,7 +223,7 @@ def summarize_for_cli(df: pd.DataFrame) -> tuple[str, pd.DataFrame]:
     work: pd.DataFrame = _normalize_columns(df).copy()
     work = work[work["TP"].isin(EXPECTED_TPS)].drop_duplicates(subset=["trim_run_code", "Duration", "AEP", "TP"])
 
-    for trc, g in work.groupby("trim_run_code", sort=True):
+    for trc, g in work.groupby("trim_run_code", sort=True, observed=True):
         aeplist: list[DimensionValue] = _unique_sorted(g["AEP"])
         durlist: list[DimensionValue] = _unique_sorted(g["Duration"])
 
@@ -232,7 +234,7 @@ def summarize_for_cli(df: pd.DataFrame) -> tuple[str, pd.DataFrame]:
         rows.append({"trim_run_code": trc, "section": "header", "message": f"Durations: {durlist}"})
 
         present_map: dict[tuple[object, object], set[str]] = {}
-        for (aep, dur), sub in g.groupby(["AEP", "Duration"], dropna=False):
+        for (aep, dur), sub in g.groupby(["AEP", "Duration"], dropna=False, observed=True):
             present_map[(aep, dur)] = set(sub["TP"].unique().tolist())
 
         # AEP rollups
