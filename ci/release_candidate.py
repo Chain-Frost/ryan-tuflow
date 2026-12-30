@@ -10,6 +10,7 @@ import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from shutil import which
@@ -235,14 +236,33 @@ def select_artifact(candidate: Candidate, *, auto: bool) -> tuple[int, str, bool
     return positive_id(str(selected[0].get("id"))), digest.removeprefix("sha256:"), name == stamped_name
 
 
-def stage_wheel(root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str) -> tuple[str, str, str]:
+def stage_wheel(
+    root: Path, candidate: Candidate, artifact: bytes, artifact_digest: str, *, stamped: bool = False
+) -> tuple[str, str, str]:
     require(
         hashlib.sha256(artifact).hexdigest() == artifact_digest,
         "artifact ZIP digest mismatch",
     )
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     package = candidate.name.replace("-", "_")
-    version = str(project["version"])
+    if stamped:
+        with ZipFile(BytesIO(artifact)) as archive:
+            members = archive.namelist()
+        require(len(members) == 1, "expected one CI wheel")
+        match = re.fullmatch(
+            rf"{package}-([1-9][0-9]\.[1-9][0-9]?\.[1-9][0-9]?\.[1-9][0-9]*)-py3-none-any\.whl", members[0]
+        )
+        if match is None:
+            message = "invalid CI calendar wheel"
+            raise ValueError(message)
+        version = match[1]
+        year, month, day, _ = calendar_parts(version)
+        date(year, month, day)
+        require(calendar_parts(version) > calendar_parts(str(project["version"])), "CI version must advance source")
+        command = [sys.executable, "-I", "ci/auto_release.py", "--restore", version]
+        subprocess.run(command, cwd=root, check=True)  # noqa: S603 - fixed script and validated calendar version
+    else:
+        version = str(project["version"])
     require(
         re.fullmatch(r"[1-9]\d{1,3}\.\d{1,2}\.\d{1,2}\.[1-9]\d*", version) is not None,
         "not a stable calendar release",
@@ -269,7 +289,7 @@ def calendar_parts(version: str) -> tuple[int, int, int, int]:
     return (year + 2000 if year < 100 else year, month, day, number)
 
 
-def needs_upload(name: str, version: str, filename: str, wheel_digest: str) -> bool:
+def needs_upload(name: str, version: str, filename: str, wheel_digest: str) -> bool | None:
     """Require an increasing release or recognize an identical prior upload."""
     try:
         with urlopen(f"https://pypi.org/pypi/{name}/json", timeout=30) as response:
@@ -280,7 +300,7 @@ def needs_upload(name: str, version: str, filename: str, wheel_digest: str) -> b
         raise
     expected = calendar_parts(version)
     if any(calendar_parts(published) > expected for published in releases):
-        return False
+        return None
     if version not in releases:
         return True
     files = object_list(releases[version])
@@ -298,6 +318,13 @@ def set_publish(enabled: bool) -> None:
         print(f"publish={str(enabled).lower()}", file=output)
 
 
+def check_tag(candidate: Candidate, version: str) -> None:
+    refs = object_list(json.loads(github(f"repos/{candidate.repository}/git/matching-refs/tags/v{version}")))
+    for ref in refs:
+        if ref.get("ref") == f"refs/tags/v{version}":
+            require(object_data(ref.get("object")).get("sha") == candidate.sha, "release tag conflict")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name")
@@ -310,22 +337,20 @@ def main() -> None:
         set_publish(False)
         return
     check_current_main(candidate)
-    run = check_run(candidate)
+    check_run(candidate)
     artifact_id, digest, stamped = select_artifact(candidate, auto=auto)
     candidate = replace(candidate, artifact_id=artifact_id)
-    if stamped:
-        run_number = positive_id(str(run.get("run_number")))
-        stamp_command = [sys.executable, "-I", "ci/auto_release.py", str(run_number)]
-        subprocess.run(stamp_command, check=True)  # noqa: S603 - repository script and validated integer
     payload = github(f"repos/{candidate.repository}/actions/artifacts/{candidate.artifact_id}/zip")
-    version, filename, wheel_digest = stage_wheel(Path.cwd(), candidate, payload, digest)
+    version, filename, wheel_digest = stage_wheel(Path.cwd(), candidate, payload, digest, stamped=stamped)
     if args.preflight or auto:
         subprocess.run(  # noqa: S603 - current interpreter and repository policy script
             [sys.executable, "-I", "ci/policy.py", candidate.name, "--release"],
             check=True,
             env={**os.environ, "EXPECTED_SHA256": wheel_digest},
         )
-    if auto and not needs_upload(candidate.name, version, filename, wheel_digest):
+    check_tag(candidate, version)
+    upload = needs_upload(candidate.name, version, filename, wheel_digest)
+    if upload is None or (not upload and not args.preflight):
         print("Automatic publication skipped: PyPI already has this release or a newer one.")
         set_publish(False)
         return
@@ -342,7 +367,10 @@ def main() -> None:
             f"- Wheel SHA-256 `{wheel_digest}`",
             file=summary,
         )
-    set_publish(True)
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        print(f"version={version}", file=output)
+        print(f"digest={wheel_digest}", file=output)
+    set_publish(upload)
 
 
 if __name__ == "__main__":

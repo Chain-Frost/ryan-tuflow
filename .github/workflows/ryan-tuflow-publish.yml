@@ -55,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.candidate.outputs.publish }}
+      version: ${{ steps.candidate.outputs.version }}
+      digest: ${{ steps.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -79,6 +81,8 @@ jobs:
   publish:
     name: Publish verified wheel
     needs: validate
+    outputs:
+      upload: ${{ steps.candidate.outputs.publish }}
     if: needs.validate.outputs.publish == 'true'
     environment: pypi-ryan-tuflow
     permissions:
@@ -104,8 +108,57 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           python -I ci/release_candidate.py ryan-tuflow
+      - name: Require the wheel validated before environment approval
+        if: steps.candidate.outputs.publish == 'true'
+        env:
+          APPROVED_DIGEST: ${{ needs.validate.outputs.digest }}
+          STAGED_DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: test -n "$STAGED_DIGEST" && test "$STAGED_DIGEST" = "$APPROVED_DIGEST"
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         if: steps.candidate.outputs.publish == 'true'
         with:
           packages-dir: dist/
           skip-existing: false
+  tag:
+    name: Tag the verified PyPI wheel
+    needs: [validate, publish]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' &&
+      needs.validate.outputs.version != '' &&
+      ((needs.publish.result == 'success' && needs.publish.outputs.upload == 'true') ||
+      (needs.publish.result == 'skipped' && needs.validate.outputs.publish == 'false'))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      DIGEST: ${{ needs.validate.outputs.digest }}
+    steps:
+      - name: Match the published digest before creating an immutable reference
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="${GITHUB_REPOSITORY##*/}"
+          file="${name//-/_}-$VERSION-py3-none-any.whl"
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 15 "https://pypi.org/pypi/$name/$VERSION/json" |
+              jq -e --arg file "$file" --arg sha "$DIGEST" '
+                (.urls | length) == 1 and .urls[0].filename == $file and .urls[0].digests.sha256 == $sha
+              ' >/dev/null; then
+              ref="refs/tags/v$VERSION"
+              api="repos/$GITHUB_REPOSITORY/git"
+              current=$(gh api "$api/matching-refs/tags/v$VERSION" |
+                jq -r --arg ref "$ref" '.[] | select(.ref == $ref) | .object.sha')
+              if [[ -z "$current" ]]; then
+                gh api --method POST "$api/refs" -f ref="$ref" -f sha="$RELEASE_SHA"
+              else
+                test "$current" = "$RELEASE_SHA"
+              fi
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::PyPI did not confirm the validated wheel"
+          exit 1
