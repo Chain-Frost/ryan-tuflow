@@ -70,12 +70,17 @@ class ProcessorCollection:
         columns: Collection[str] | None = None,
         id_column: str = "processor_id",
     ) -> DataFrame:
-        """Build a lookup table for file/path metadata keyed by processor id."""
+        """Build a lookup for the current processors in collection order.
+
+        Existing compact IDs remain valid after selection or Parquet replay.
+        Assign unused IDs to processors that have yet to be compacted.
+        """
         if columns is None:
             columns = self.BASIC_INFO_COLUMNS
 
+        source_ids = self._basic_info_ids(id_column)
         rows: list[dict[str, Any]] = []
-        for idx, processor in enumerate(self.processors):
+        for idx, processor in zip(source_ids, self.processors, strict=True):
             payload = processor.build_basic_info_payload()
             row: dict[str, Any] = {id_column: idx}
             for column in columns:
@@ -87,6 +92,23 @@ class ProcessorCollection:
         if not lookup_df.empty and id_column in lookup_df.columns:
             lookup_df[id_column] = lookup_df[id_column].astype("Int32")
         return lookup_df
+
+    def _basic_info_ids(self, id_column: str) -> list[int]:
+        # Compacted frames carry a single constant ID per processor. Read one
+        # value per source so rebuilding the lookup never scans sample rows.
+        assigned = [
+            int(processor.df[id_column].iloc[0]) if not processor.df.empty and id_column in processor.df else None
+            for processor in self.processors
+        ]
+        used_ids = {key for key in assigned if key is not None}
+        if len(used_ids) != sum(key is not None for key in assigned):
+            message = f"Different processors share a compact source ID in {id_column!r}"
+            raise ValueError(message)
+        if self.basic_info_lookup is not None and id_column in self.basic_info_lookup:
+            used_ids.update(self.basic_info_lookup[id_column].dropna().astype(int).tolist())
+
+        unused_ids = (key for key in range(len(assigned) + len(used_ids)) if key not in used_ids)
+        return [key if key is not None else next(unused_ids) for key in assigned]
 
     def compact_basic_info_columns(
         self,
@@ -100,7 +122,7 @@ class ProcessorCollection:
 
         lookup_df: DataFrame = self.build_basic_info_lookup(columns=columns, id_column=id_column)
 
-        for idx, processor in enumerate(self.processors):
+        for idx, processor in zip(lookup_df.get(id_column, ()), self.processors, strict=True):
             if processor.df.empty:
                 continue
             if id_column in processor.df.columns:
@@ -951,6 +973,8 @@ class ProcessorCollection:
             data_types = [data_types]
 
         filtered_collection = ProcessorCollection()
+        if self.basic_info_lookup is not None:
+            filtered_collection.basic_info_lookup = self.basic_info_lookup.copy(deep=True)
         for processor in self.processors:
             if processor.data_type in data_types:
                 if processor.selected_unusable and processor.input_health == "INVALID":

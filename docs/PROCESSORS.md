@@ -87,6 +87,22 @@ participating declarations before combining frames. Parquet stores both
 maps once per source and checks them again on replay. The registry and
 processing digests invalidate snapshots created under earlier rules.
 
+### Follow source evidence after selection
+
+Combined PO and POMM rows retain `Type`. Use the row's source path to find
+its processor and pass `Type` as the `measurement` to `expected_unit()`.
+Use `source_column_units.get(column)` for fixed columns and
+`source_measurement_units.get(measurement)` for mixed columns. A missing
+source declaration is unknown even when the registry has an expected unit.
+
+For compact results, call `compact_basic_info_columns()` before combining
+and use its `processor_id` to look up the path. This distinguishes inputs
+with the same run code and filename in different directories. Type and
+location selection and Parquet replay preserve existing compact IDs.
+`build_basic_info_lookup()` returns entries for the current processors in
+collection order. Use these entries with the processors' unit maps, or
+`attach_basic_info()` to reattach path columns when needed.
+
 ## Implement and validate the lifecycle
 
 Validate required headers and columns, reshape to the configured schema and

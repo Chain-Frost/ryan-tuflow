@@ -231,3 +231,78 @@ def test_processing_change_during_readonly_load_stops_return(tmp_path: Path, mon
     with pytest.raises(ValueError, match="code or registry changed while loading"):
         tuflow.load_results([tmp_path], ["Q"], cache_directory=cache, cache_mode="readonly")
     assert registry_reads == 2
+
+
+def test_po_pomm_source_evidence_through_cache_and_compacted_replay(tmp_path: Path) -> None:
+    run = "Run_01.0p_0060m_TP01"
+    roots = [tmp_path / name for name in ("absent", "declared", "bare")]
+    for root in roots:
+        root.mkdir()
+    absent, declared, bare = [root / f"{run}_PO.csv" for root in roots]
+    absent.write_text("Run,Time,Q\nRun,Time,Other\nrow,0,8\nrow,1,9\n", encoding="utf-8")
+    declared.write_text(
+        "Run,Time (hr),Flow (m3/s),H,Custom\nRun,Time,Site,Site,Site\nrow,0,0,10,20\nrow,1,-2,11,21\n",
+        encoding="utf-8",
+    )
+    bare.write_text(
+        "Run,Time,Flow,H,Custom\nRun,Time,Site,Site,Site\nrow,0,5,12,22\nrow,1,-3,13,23\n", encoding="utf-8"
+    )
+    pomm = roots[2] / f"{run}_POMM.csv"
+    pd.DataFrame(
+        [
+            [run, "Location", "Flow", "H", "Custom"],
+            [run, "Time", "Site", "Site", "Site"],
+            [run, "Maximum (Extracted from Time Series)", 0, 13, 23],
+            [run, "Time of Maximum", 0, 1, 1],
+            [run, "Minimum (Extracted From Time Series)", -3, 12, 22],
+            [run, "Time of Minimum", 1, 0, 0],
+        ]
+    ).to_csv(pomm, header=False, index=False)
+
+    cache = tmp_path / "cache"
+    complete = tuflow.load_results(roots, ["PO", "POMM"], cache_mode="auto", cache_directory=cache)
+    uncached = tuflow.load_results(roots, ["PO", "POMM"], locations=["Site"])
+    cached = tuflow.load_results(
+        roots, ["PO", "POMM"], locations=["Site"], cache_mode="readonly", cache_directory=cache
+    )
+    pd.testing.assert_frame_equal(cached.po_combine(), uncached.po_combine())
+    pd.testing.assert_frame_equal(cached.pomm_combine(), uncached.pomm_combine())
+
+    lookup = complete.compact_basic_info_columns()
+    directory = tmp_path / "results.parquetdir"
+    complete.to_parquet(directory)
+    complete.filter_locations(["Site"])
+    replayed = ProcessorCollection.from_parquet(directory, locations=["Site"])
+    for selected in (uncached, cached, complete, replayed):
+        processors = {processor.resolved_file_path: processor for processor in selected.processors}
+        assert set(processors) == {declared, bare, pomm}
+        for path, processor in processors.items():
+            assert processor.source_at_processing == source_signature(path)
+            unit = "Max" if path == pomm else "Value"
+            assert processor.expected_unit(unit, measurement="Flow") == "m³/s"
+            assert processor.expected_unit(unit, measurement="H") == "m"
+            assert processor.expected_unit(unit, measurement="Custom") is None
+            assert processor.expected_unit("Tmax" if path == pomm else "Time") == "h"
+            assert processor.source_column_units == ({"Time": "hr"} if path == declared else {})
+            assert processor.source_measurement_units == ({"Flow": "m3/s"} if path == declared else {})
+
+    for selected in (complete, replayed, ProcessorCollection.from_parquet(directory, ["Site"], data_types=["PO"])):
+        po = selected.get_processors_by_data_type("PO")
+        combined = po.po_combine()
+        source_ids = set(lookup.loc[lookup["path"].isin([str(declared), str(bare)]), "processor_id"])
+        assert set(combined["processor_id"]) == source_ids
+        restored = po.attach_basic_info(combined)
+        expected = uncached.po_combine()
+        po_columns = ["path", "Location", "Type", "Time", "Value", "AbsValue"]
+        pd.testing.assert_frame_equal(restored[po_columns], expected[po_columns], check_dtype=False)
+        pd.testing.assert_frame_equal(
+            po.compact_basic_info_columns(), lookup.loc[lookup["processor_id"].isin(source_ids)].reset_index(drop=True)
+        )
+        pd.testing.assert_frame_equal(po.po_combine(), combined)
+
+    pd.testing.assert_frame_equal(replayed.po_combine(), complete.po_combine())
+    pd.testing.assert_frame_equal(replayed.pomm_combine(), complete.pomm_combine())
+    compact_pomm = replayed.get_processors_by_data_type("POMM")
+    maximums = compact_pomm.attach_basic_info(compact_pomm.pomm_combine())
+    assert set(maximums["path"]) == {str(pomm)}
+    assert maximums.set_index("Type")["SignedAbsMax"].to_dict() == {"Flow": -3.0, "H": 13.0, "Custom": 23.0}
