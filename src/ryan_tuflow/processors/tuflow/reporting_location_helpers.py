@@ -21,7 +21,7 @@ def parse_reporting_numbers(values: pd.Series, *, column: str, allow_missing: bo
     Returns
     -------
     pandas.Series
-        float64 measurements with original index, sign and units. Blank
+        Measurements stored as float64 with original index, sign and units. Blank
         values, ten asterisks and -99999 are represented as NaN.
 
     Raises
@@ -32,6 +32,8 @@ def parse_reporting_numbers(values: pd.Series, *, column: str, allow_missing: bo
 
     Examples
     --------
+    >>> import pandas as pd
+    >>> from ryan_tuflow.processors.tuflow.reporting_location_helpers import parse_reporting_numbers
     >>> values = pd.Series(["-2.5", "-99999", "**********"])
     >>> parsed = parse_reporting_numbers(values, column="Flow")
     >>> float(parsed.iloc[0])

@@ -37,11 +37,28 @@ _SINGLE_GRID_MODES = ("extrema", "checkerboard", "gradient")
 class FlagWriter(Protocol):
     """Fiona collection interface for batched review features."""
 
-    def writerecords(self, records: Iterable[FeatureRecord]) -> None: ...
+    def writerecords(self, records: Iterable[FeatureRecord]) -> None:
+        """Write a batch of review features."""
+        ...
 
 
 def read_grid_band(source: Any, window: Window | None = None, *, band: int = 1) -> Grid:
-    """Read float64 values with both the nodata sentinel and explicit mask honoured."""
+    """Read float64 values with both the nodata sentinel and explicit mask honoured.
+
+    Parameters
+    ----------
+    source : rasterio.io.DatasetReader
+        Open raster containing the requested band.
+    window : rasterio.windows.Window, optional
+        Subset to read. The default reads the full band.
+    band : int, optional
+        One-based band number, defaulting to the first band.
+
+    Returns
+    -------
+    numpy.ndarray
+        Row-by-column measurements in source units with invalid cells set to NaN.
+    """
     values: Grid = source.read(band, window=window, out_dtype="float64")
     valid = (source.read_masks(band, window=window) != 0) & np.isfinite(values)
     nodata = source.nodatavals[band - 1]
@@ -161,7 +178,21 @@ def _flag_features(
 
 
 def validate_review_sources(sources: list[Any], unit: str) -> None:
-    """Require aligned unscaled single-band grids with a shared projected CRS."""
+    """Require aligned unscaled single-band grids with a shared projected CRS.
+
+    Parameters
+    ----------
+    sources : list of rasterio.io.DatasetReader
+        Nonempty list of open grids, with the first defining the reference geometry.
+    unit : str
+        Source unit label checked against any declared band units, ignoring case
+        and surrounding whitespace.
+
+    Raises
+    ------
+    ValueError
+        If geometry, scaling, real-valued data or unit requirements fail.
+    """
     first = sources[0]
     if not unit.strip() or not first.crs or not first.crs.is_projected or first.transform.determinant == 0:
         msg = "Specify source units and a projected, nonsingular grid"
@@ -225,13 +256,15 @@ def _open_flags(folder: Path, source: Any, mode: Mode, stack: ExitStack) -> Flag
 def review_grids(
     inputs: Sequence[Path], destination: Path, *, mode: Mode, limit: float, unit: str, minutes: Sequence[int] = ()
 ) -> int:
-    """Write a QGIS-readable review in a new directory. Return evaluated anchor count.
+    """Write a QGIS-readable review in a new directory.
 
     Parameters
     ----------
-    inputs, destination
-        Already comparable single-band grids and a new output directory.
-    mode, limit, unit
+    inputs : sequence of pathlib.Path
+        Distinct aligned single-band rasters in the same projected CRS.
+    destination : pathlib.Path
+        New directory for the review products.
+    mode : {"extrema", "difference", "duration", "checkerboard", "gradient"}
         Extrema uses signed distance outside the four-neighbour range. Difference
         subtracts first from second. Checkerboard measures the separation of two
         alternating diagonals in fully valid 2-by-2 windows, anchored at their
@@ -243,8 +276,18 @@ def review_grids(
         and gradient include a GeoPackage of flagged windows or edges, respectively.
         Duration compares precomputed statistics, counting cells' contenders within
         the inclusive limit of the maximum. Supply the source unit in every mode.
-    minutes
-        Strictly increasing positive durations matching inputs. Earliest wins ties.
+    limit : float
+        Finite nonnegative threshold in source units, or source units per metre for gradient.
+    unit : str
+        Source measurement unit shared by all inputs.
+    minutes : sequence of int, optional
+        Strictly increasing positive whole minutes matching the duration grids.
+        Earliest wins ties. Omit for all other modes.
+
+    Returns
+    -------
+    int
+        Number of evaluated anchors, including those below the flagging threshold.
 
     Raises
     ------

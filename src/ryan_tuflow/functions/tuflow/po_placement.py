@@ -47,6 +47,7 @@ class SamplingCriteria:
     min_vector_quantity: VectorQuantity | None = None
 
     def __post_init__(self) -> None:
+        """Validate the spatial and hydraulic screening criteria."""
         if self.min_vector_quantity not in (None, "velocity", "unit_discharge"):
             msg = "min_vector_quantity must be velocity or unit_discharge"
             raise ValueError(msg)
@@ -256,7 +257,37 @@ def _unit_transect(
 
 
 def check_line_orientation(line: LineString, east: float, north: float) -> tuple[float, float]:
-    """Return unit-tangent/downstream and left-normal/downstream dot products."""
+    """Measure the alignment of a directed section with a downstream vector.
+
+    Parameters
+    ----------
+    line : shapely.geometry.LineString
+        Section with distinct finite endpoints. Its first-to-last chord
+        defines the tangent and left normal in the east/north plane.
+    east : float
+        Signed easting component of the downstream vector.
+    north : float
+        Signed northing component in the same units as east.
+
+    Returns
+    -------
+    tuple of float
+        Dimensionless dot products of the unit downstream vector with the
+        unit tangent and left normal, respectively. A perpendicular crossing
+        with its left normal facing downstream yields (0, 1).
+
+    Raises
+    ------
+    ValueError
+        If the chord or vector has zero or nonfinite magnitude.
+
+    Examples
+    --------
+    >>> from shapely.geometry import LineString
+    >>> from ryan_tuflow.functions.tuflow.po_placement import check_line_orientation
+    >>> check_line_orientation(LineString([(0, 0), (2, 0)]), 0, 3)
+    (0.0, 1.0)
+    """
     start, end = line.coords[0], line.coords[-1]
     dx, dy = end[0] - start[0], end[1] - start[1]
     length, magnitude = hypot(dx, dy), hypot(east, north)
@@ -397,7 +428,45 @@ def place_section(
     support_id: SupportLocator,
     nearby_extents: Iterable[BaseGeometry] = (),
 ) -> Placement:
-    """Return one direction-aligned crossing or an explicit unresolved result."""
+    """Place and screen a downstream-oriented flow reporting section.
+
+    Parameters
+    ----------
+    extent : shapely.geometry.base.BaseGeometry or None
+        Valid reporting polygon or multipolygon with coordinates in a common
+        projected metre CRS.
+    station : shapely.geometry.base.BaseGeometry or None
+        Point strictly inside a reporting polygon part unless polygon_only
+        is enabled.
+    polygon_only : bool
+        Choose an interior anchor from a single polygon's centroid or
+        representative point when True.
+    criteria : SamplingCriteria
+        Local cell size, spacing, depth, and geometry tolerances in metres,
+        with dimensionless coverage and coherence thresholds and support counts.
+        The magnitude threshold uses the same units as the signed vectors.
+    sample : VectorSampler
+        Callable taking (x, y) in metre coordinates and returning signed east,
+        north and depth values, or None if unavailable. Use signed velocity
+        (m/s) or unit discharge (m²/s) consistently for both components and
+        depth in metres. Only finite samples with nonnegative depth are usable.
+    support_id : SupportLocator
+        Callable returning a stable identifier for each source support cell
+        at (x, y), or None outside the sampled support. Local direction
+        weights each contributing cell equally.
+    nearby_extents : iterable of shapely.geometry.base.BaseGeometry, optional
+        Other reporting extents in the same metre CRS for overlap and
+        geometry screening.
+
+    Returns
+    -------
+    Placement
+        Outcome (accepted, review_required or rejected), diagnostic reason
+        and warnings, and available sample support and section geometry. The
+        bearing is clockwise from north in degrees. The section's left
+        normal faces the estimated downstream vector. Crossing diagnostics
+        describe local support and geometry.
+    """
     anchor, site, reason = _anchor_and_site(extent, station, polygon_only=polygon_only)
     if site is None or anchor is None:
         return Placement(anchor, "rejected", reason)

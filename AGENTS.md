@@ -73,7 +73,8 @@ geometry and selected source identifiers. Differences need review before any cha
 ## Scientific docstrings
 
 Follow the [shared NumPy documentation standard](https://github.com/Chain-Frost/ryan-tools/blob/main/docs/DEVELOPMENT_GUIDE.md#scientific-documentation-standard).
-Record units, assumptions, source evidence, bounds and result interpretation in the owning function.
+Document only applicable units, assumptions, evidence, bounds and result interpretation.
+Update the API and passing example minimums when expanding the reviewed scope.
 Keep deterministic examples small and use regression tests for numerical qualification.
 Add import-safe modules to both the scientific-docstrings list in pyproject.toml and the Ruff NumPy
 scope in ruff.toml. The pinned specialist runtime action checks public functions and runs those

@@ -25,7 +25,21 @@ DEFAULT_CONTROL_LIMITS: dict[str, float] = {"Nu": 1.0, "Nc": 1.0, "Nd": 0.3}
 
 
 def near_limit_threshold(limit: float, fraction: float) -> np.float32:
-    """Use source raster precision consistently when testing near-limit cells."""
+    """Compute an inclusive near-limit cutoff in source precision.
+
+    Parameters
+    ----------
+    limit : float
+        Dimensionless control limit.
+    fraction : float
+        Dimensionless fraction of the control limit.
+
+    Returns
+    -------
+    numpy.float32
+        Product rounded to the precision of the raster or vertex values used
+        in the threshold comparison.
+    """
     return np.float32(limit * fraction)
 
 
@@ -95,7 +109,38 @@ def discover_hourly_rasters(
     min_hour: int | None = None,
     max_hour: int | None = None,
 ) -> tuple[str, tuple[HourlyRasterSet, ...]]:
-    """Find complete sets; reject mixed runs, duplicates and missing parameter hours."""
+    """Find complete, same-run sets of whole-hour raster outputs.
+
+    Parameters
+    ----------
+    grid_dir : pathlib.Path
+        Directory containing files named ``<prefix>_<parameter>_HHH_00_00.tif``.
+    prefix : str or None, optional
+        Case-insensitive run prefix. If None, require a unique run in the range.
+    min_hour : int or None, optional
+        Inclusive lower bound in elapsed hours, or None for no lower bound.
+    max_hour : int or None, optional
+        Inclusive upper bound in elapsed hours, or None for no upper bound.
+
+    Returns
+    -------
+    str
+        Run prefix using the spelling of the first matching file.
+    tuple of HourlyRasterSet
+        Discovered hours in ascending order, each with dt, Nu, Nc and Nd paths.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the directory is missing or contains no matching files.
+    ValueError
+        If bounds are invalid, multiple runs are selected, or an observed hour
+        has duplicate rasters or lacks any of the four parameters.
+
+    Notes
+    -----
+    An hour absent from all four parameters is outside the discovered inventory.
+    """
     if not grid_dir.is_dir():
         message = f"Grid directory does not exist: {grid_dir}"
         raise FileNotFoundError(message)
@@ -144,7 +189,31 @@ def _require_metre_crs(crs: CRS | None, path: Path) -> CRS:
 
 
 def validate_raster_grids(raster_sets: Sequence[HourlyRasterSet]) -> GridDefinition:
-    """Preflight all headers; mismatched georeferencing is never silently resampled."""
+    """Require compatible grids before comparing hourly raster values.
+
+    Parameters
+    ----------
+    raster_sets : sequence of HourlyRasterSet
+        Selected hours with dt, Nu, Nc and Nd paths for each hour.
+
+    Returns
+    -------
+    GridDefinition
+        Shared shape (rows, columns), affine transform, CRS and cell area in
+        hectares. Area is the absolute affine determinant divided by 10,000.
+
+    Raises
+    ------
+    ValueError
+        If no sets are supplied, a raster is multiband, its CRS is not a
+        metre-based projection, its affine determinant is nonfinite or has
+        magnitude at most 1e-12, or its grid differs from the first raster.
+
+    Notes
+    -----
+    Shape and CRS must match. Affine coefficients must agree within the
+    precision of 1e-8 used by the affine comparison. No resampling is applied.
+    """
     if not raster_sets:
         message = "No hourly raster sets were selected"
         raise ValueError(message)
@@ -183,7 +252,22 @@ def validate_raster_grids(raster_sets: Sequence[HourlyRasterSet]) -> GridDefinit
 
 
 def read_hour(raster_set: HourlyRasterSet) -> dict[str, tuple[NDArray[np.float32], NDArray[np.bool_]]]:
-    """Read only one timestamp into memory; respect raster masks and nonfinite pixels."""
+    """Read values and validity masks for a single output hour.
+
+    Parameters
+    ----------
+    raster_set : HourlyRasterSet
+        Paths to the aligned, single-band dt, Nu, Nc and Nd rasters.
+
+    Returns
+    -------
+    dict of str to tuple
+        Each parameter maps to a float32 value array and a boolean validity
+        array, both shaped (rows, columns). Valid pixels have a nonzero band
+        mask and a finite value after conversion to float32. Values retain
+        source units, expected to be seconds for dt and dimensionless for Nu,
+        Nc and Nd.
+    """
     result: dict[str, tuple[NDArray[np.float32], NDArray[np.bool_]]] = {}
     for parameter in PARAMETERS:
         with rasterio.open(raster_set.paths[parameter]) as source:
@@ -194,7 +278,29 @@ def read_hour(raster_set: HourlyRasterSet) -> dict[str, tuple[NDArray[np.float32
 
 
 def cell_coordinates(transform: Affine, row: int, col: int) -> tuple[float, float]:
-    """Return a cell centre, including rotated and sheared grids."""
+    """Transform raster indices to the centre of a cell.
+
+    Parameters
+    ----------
+    transform : affine.Affine
+        Pixel-to-map transform, including any rotation or shear.
+    row : int
+        Zero-based row index.
+    col : int
+        Zero-based column index.
+
+    Returns
+    -------
+    tuple of float
+        Centre coordinates (x, y) in the transform's map units.
+
+    Examples
+    --------
+    >>> from affine import Affine
+    >>> from ryan_tuflow.functions.tuflow.hourly_dt_hotspots import cell_coordinates
+    >>> cell_coordinates(Affine(2, 1, 0, 0, -2, 8), 1, 2)
+    (6.5, 5.0)
+    """
     pixel_x = col + 0.5
     pixel_y = row + 0.5
     return (
@@ -214,7 +320,28 @@ class _ComponentLabeler(Protocol):
 def component_cells(
     mask: NDArray[np.bool_], *, connectivity: int, min_cells: int
 ) -> Iterator[tuple[int, NDArray[np.intp], NDArray[np.intp]]]:
-    """Find component cells using bounding slices, not a full-grid scan per component."""
+    """Yield contiguous groups of selected raster cells.
+
+    Parameters
+    ----------
+    mask : numpy.ndarray of bool
+        Two-dimensional (rows, columns) mask with True at selected cells.
+    connectivity : {4, 8}
+        Use shared edges for 4, or shared edges and corners for 8.
+    min_cells : int
+        Minimum number of cells required to keep a component, at least one.
+
+    Yields
+    ------
+    tuple of int and numpy.ndarray
+        Original one-based component label and matching arrays of zero-based
+        full-grid row and column indices. Labels can have gaps after filtering.
+
+    Raises
+    ------
+    ValueError
+        If connectivity is unsupported or min_cells is less than one.
+    """
     if connectivity not in (4, 8):
         message = "connectivity must be 4 or 8"
         raise ValueError(message)
@@ -234,7 +361,22 @@ def component_cells(
 
 
 def leading_control(values: Mapping[str, float | None], limits: Mapping[str, float]) -> str | None:
-    """Name the largest normalised control value (not a causal assertion)."""
+    """Identify the largest observed ratio to a control limit.
+
+    Parameters
+    ----------
+    values : mapping of str to float or None
+        Dimensionless control values. None marks an unavailable value.
+    limits : mapping of str to float
+        Positive dimensionless limit for each available control.
+
+    Returns
+    -------
+    str or None
+        Control name with the largest value-to-limit ratio, or None if all
+        values are unavailable. Ties follow the input mapping's iteration
+        order. The label is a comparison of coincident values.
+    """
     ratios = {name: value / limits[name] for name, value in values.items() if value is not None}
     return max(ratios, key=lambda name: ratios[name]) if ratios else None
 
@@ -262,7 +404,39 @@ def hourly_dt_records(
     connectivity: int,
     min_cells: int,
 ) -> Iterator[dict[str, object]]:
-    """Emit a point per contiguous low-dt patch for one output hour."""
+    """Report contiguous low-timestep patches at one output hour.
+
+    Parameters
+    ----------
+    hour : int
+        Elapsed output hour shared by all four rasters.
+    arrays : mapping of str to tuple
+        Aligned dt, Nu, Nc and Nd value arrays and boolean masks as returned
+        by read_hour. Masks must exclude nonfinite values.
+    grid : GridDefinition
+        Shared raster grid with metre coordinates and cell area in hectares.
+    low_dt : float
+        Inclusive low-timestep cutoff in seconds. Only positive dt qualifies.
+    critical_dt : float
+        Inclusive critical cutoff in seconds, typically no larger than low_dt.
+    near_limit_fraction : float
+        Dimensionless fraction applied to each control limit.
+    limits : mapping of str to float
+        Positive dimensionless limits for Nu, Nc and Nd.
+    connectivity : {4, 8}
+        Edge or edge-and-corner adjacency.
+    min_cells : int
+        Minimum retained patch size in cells, at least one.
+
+    Yields
+    ------
+    dict of str to object
+        One record per retained patch, with hectare area, low and critical
+        cell counts, minimum dt in seconds and a point at its cell centre.
+        Control values and peaks are None when unavailable. Near-limit flags
+        use inclusive cutoffs at float32 precision. The highest control ratio
+        at the minimum-dt cell describes co-occurrence.
+    """
     dt, dt_valid = arrays["dt"]
     low = dt_valid & (dt > 0) & (dt <= low_dt)
     for component_id, rows, cols in component_cells(low, connectivity=connectivity, min_cells=min_cells):
@@ -310,7 +484,38 @@ def hourly_parameter_records(
     connectivity: int,
     min_cells: int,
 ) -> Iterator[dict[str, object]]:
-    """Emit same-hour near-limit Nu/Nc/Nd patches independently of low-dt patches."""
+    """Report contiguous near-limit control patches at one output hour.
+
+    Parameters
+    ----------
+    hour : int
+        Elapsed output hour shared by all four rasters.
+    arrays : mapping of str to tuple
+        Aligned dt, Nu, Nc and Nd value arrays and boolean masks as returned
+        by read_hour. Masks must exclude nonfinite values.
+    grid : GridDefinition
+        Shared raster grid with metre coordinates and cell area in hectares.
+    low_dt : float
+        Inclusive low-timestep cutoff in seconds for counting overlap with
+        valid positive dt cells.
+    near_limit_fraction : float
+        Dimensionless fraction applied to each control limit. The resulting
+        float32 threshold is inclusive.
+    limits : mapping of str to float
+        Positive dimensionless limits for Nu, Nc and Nd.
+    connectivity : {4, 8}
+        Edge or edge-and-corner adjacency.
+    min_cells : int
+        Minimum retained patch size in cells, at least one.
+
+    Yields
+    ------
+    dict of str to object
+        One record per retained patch per control. The point marks the
+        peak-control cell centre and the record includes its value, ratio and
+        any valid coincident dt in seconds, with area in hectares and a count
+        of overlapping low-dt cells. Low dt is unnecessary for patch selection.
+    """
     dt, dt_valid = arrays["dt"]
     for parameter in CONTROL_PARAMETERS:
         values, valid = arrays[parameter]
@@ -345,7 +550,33 @@ def overall_dt_records(
     connectivity: int,
     min_cells: int,
 ) -> Iterator[dict[str, object]]:
-    """Cluster the union of low-dt cells across all analysed hours."""
+    """Group the spatial union of low-timestep cells over the analysed hours.
+
+    Parameters
+    ----------
+    counts : numpy.ndarray of int
+        Grid of counts of selected hours with low dt at each cell. Positive
+        counts identify the cells eligible for grouping.
+    minimum : numpy.ndarray of float32
+        Same-shaped grid of tracked minimum timesteps in seconds. Values
+        must be valid where counts are positive.
+    hour_of_minimum : numpy.ndarray of int
+        Same-shaped grid of elapsed output hours corresponding to minimum.
+    grid : GridDefinition
+        Shared raster grid with metre coordinates and cell area in hectares.
+    connectivity : {4, 8}
+        Edge or edge-and-corner adjacency.
+    min_cells : int
+        Minimum retained patch size in cells, at least one.
+
+    Yields
+    ------
+    dict of str to object
+        One record per retained patch, with union area in hectares, point at
+        the minimum-dt cell centre, its stored hour, and recurrence counts.
+        The sum of cell-hours adds counts across cells, so several cells can
+        contribute to the same output hour.
+    """
     for component_id, rows, cols in component_cells(counts > 0, connectivity=connectivity, min_cells=min_cells):
         selected_dt = minimum[rows, cols]
         idx = int(np.argmin(selected_dt))

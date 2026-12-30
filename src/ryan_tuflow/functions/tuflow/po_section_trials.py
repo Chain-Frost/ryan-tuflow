@@ -38,7 +38,36 @@ class ComparedSection:
 
 
 def centreline_stations(centreline: LineString, chainages_m: Iterable[float]) -> tuple[CentrelineStation, ...]:
-    """Interpolate explicit chainages from the first vertex of a simple centreline in metres."""
+    """Interpolate stations along an open centreline from its first vertex.
+
+    Parameters
+    ----------
+    centreline : shapely.geometry.LineString
+        Simple, valid, open line in projected metre coordinates.
+    chainages_m : iterable of float
+        Unique finite distances in metres along the line, from zero to its
+        total length inclusive.
+
+    Returns
+    -------
+    tuple of CentrelineStation
+        Station points in ascending chainage order, with the input chainage
+        in metres attached to each point.
+
+    Raises
+    ------
+    ValueError
+        If the line is empty, invalid, closed, non-simple or has invalid
+        length, or if the chainages are empty, repeated or out of range.
+
+    Examples
+    --------
+    >>> from shapely.geometry import LineString
+    >>> from ryan_tuflow.functions.tuflow.po_section_trials import centreline_stations
+    >>> stations = centreline_stations(LineString([(0, 0), (4, 0)]), [3, 1])
+    >>> [station.point.x for station in stations]
+    [1.0, 3.0]
+    """
     if centreline.is_empty or not centreline.is_simple or not centreline.is_valid or centreline.is_closed:
         msg = "Supply a simple, valid, open centreline."
         raise ValueError(msg)
@@ -59,7 +88,33 @@ def centreline_stations(centreline: LineString, chainages_m: Iterable[float]) ->
 def nearby_transects(
     section: LineString, *, offsets_m: Iterable[float], rotations_deg: Iterable[float]
 ) -> tuple[SectionVariant, ...]:
-    """Create bounded trial sections about the line midpoint and translate along its chord's left normal."""
+    """Build translated and rotated trial sections around a base section.
+
+    Parameters
+    ----------
+    section : shapely.geometry.LineString
+        Simple, valid, open section in projected metre coordinates.
+    offsets_m : iterable of float
+        Signed offsets in metres, positive along the left normal of the
+        original endpoint chord.
+    rotations_deg : iterable of float
+        Signed counterclockwise angles in degrees about the point at half
+        the section length. Each angle has magnitude less than 90 degrees.
+
+    Returns
+    -------
+    tuple of SectionVariant
+        Cartesian product of distinct offsets and rotations, ascending by
+        offset then angle. Both axes include zero, so the base is included.
+        Each section is rotated first and then translated.
+
+    Raises
+    ------
+    ValueError
+        If the section or its chord is invalid, offsets or angles are
+        nonfinite, angles are out of range, or more than 100 trials result
+        after including the zero offset and rotation.
+    """
     if section.is_empty or not section.is_valid or not section.is_simple or section.is_closed:
         msg = "Supply a simple, valid, open section."
         raise ValueError(msg)
@@ -87,7 +142,32 @@ def nearby_transects(
 def compare_transects(
     trials: Sequence[tuple[SectionVariant, AuditSummary]],
 ) -> tuple[ComparedSection, ...]:
-    """Rank variants by screen status, simultaneous coverage, orientation and proximity at the base governing time."""
+    """Rank audited section trials at the base section's governing time.
+
+    Parameters
+    ----------
+    trials : sequence of tuple
+        Pairs of SectionVariant and AuditSummary with unique offset and angle,
+        exactly one zero-offset, zero-rotation base, and identical sequences
+        of native output times in hours. The base must have a representative
+        snapshot with adequate coverage.
+
+    Returns
+    -------
+    tuple of ComparedSection
+        Trials ordered by audit status (screened, review required, unresolved),
+        decreasing coverage and normal fraction, increasing absolute offset
+        and angle, then decreasing gross discharge. The snapshot metrics
+        and signed trial-minus-base net and gross discharge changes (m³/s)
+        use the common base governing hour. A change is None if either
+        discharge is unavailable.
+
+    Raises
+    ------
+    ValueError
+        If the trial keys are ambiguous, native times differ, or the base has
+        no representative snapshot.
+    """
     bases = [summary for variant, summary in trials if variant.offset_m == variant.rotation_deg == 0]
     if len(bases) != 1 or len({(variant.offset_m, variant.rotation_deg) for variant, _ in trials}) != len(trials):
         msg = "Include exactly one base section and one trial for each distinct offset and rotation."

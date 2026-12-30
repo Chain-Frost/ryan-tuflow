@@ -104,11 +104,38 @@ def _validate_required(method: str, normal: Mapping[str, str]) -> None:
 
 
 def validated_soil_parameters(method: str, parameters: Mapping[str, object]) -> tuple[tuple[str, str], ...]:
-    """Return a canonical, finite signature, or reject uncertain soil parameters.
+    """Validate and canonicalize a PyTUFLOW soil-loss input definition.
 
-    Recognises the method vocabulary returned by PyTUFLOW SoilDatabase.value.
-    Optional null values are omitted, not silently treated as zero.  Unknown
-    populated keys, missing mandatory keys, and mixed GA input modes fail.
+    Parameters
+    ----------
+    method : str
+        Soil method from PyTUFLOW SoilDatabase.value. Supported labels are
+        ILCL, GA, HO, CO, SCS and NONE, ignoring case and surrounding whitespace.
+    parameters : mapping of str to object
+        Named source parameters. Parameter names are canonicalized and the
+        method field is excluded. Null or blank values are treated as absent.
+        Numeric parameters use source units without conversion. Fractions
+        must be in [0, 1], with porosity strictly positive. The dimensionless
+        SCS curve number is in (0, 100].
+
+    Returns
+    -------
+    tuple of tuple of str
+        Sorted pairs of canonical parameter name and exact decimal text or
+        uppercase USDA soil type. The signature represents input definitions.
+
+    Raises
+    ------
+    ValueError
+        If the method or a populated parameter is unsupported, names
+        collide after normalization, a required parameter is missing, a
+        value is invalid or GA combines USDA and numeric definitions.
+
+    Examples
+    --------
+    >>> from ryan_tuflow.functions.tuflow.soil_loss_validation import validated_soil_parameters
+    >>> validated_soil_parameters(" ilcl ", {"IL": "10.00", "CL": "1.50"})
+    (('cl', '1.5'), ('il', '10'))
     """
     method = method.strip().upper()
     if method not in _ALLOWED:
