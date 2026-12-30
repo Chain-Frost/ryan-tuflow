@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/maximums_1d/NmxProcessor.py
 
+"""Process TUFLOW one-dimensional node water-level maxima."""
+
 from __future__ import annotations
 
 __lazy_modules__ = ["pandas"]
@@ -16,7 +18,24 @@ class NmxProcessor(MaxDataProcessor):
     """Processor for '_1d_Nmx.csv' files."""
 
     def process(self) -> None:
-        """Process the '_1d_Nmx.csv' file and modify self.df in place."""
+        """Read node peak water levels at the two ends of each channel.
+
+        Notes
+        -----
+        Writes ``df`` keyed by ``Chan ID`` and ``Time`` (source
+        ``Time Hmax``, expected in model hours) with upstream ``US_h`` and
+        downstream ``DS_h`` (source ``Hmax``, expected in metres on the
+        model datum), plus run/source metadata. Splits each ``Node ID``
+        at the final dot and keeps only end suffixes ``.1`` and ``.2``.
+        The pivot uses the first nonmissing value for a repeated end and
+        time. Ends peaking at different times appear on separate rows
+        with missing values for the other end. Values use source units.
+
+        Requires both end columns in the pivot for the file as a whole.
+        Sets ``processed`` on success. Read and validation failures leave
+        an empty frame. An active selection with no channels sets
+        ``filtered_empty``.
+        """
         self.reset_processing_state()
         logger.info(f"Starting processing of NMX file: {self.log_path}")
 

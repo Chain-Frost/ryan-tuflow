@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/processor_collection.py
 
+"""Combine processed TUFLOW result frames."""
+
 from __future__ import annotations
 
 __lazy_modules__: list[str] = ["pandas"]
@@ -238,11 +240,18 @@ class ProcessorCollection:
     ) -> frozenset[str]:
         """Apply a location filter to all processors in the collection.
 
-        Args:
-            locations: Collection of location identifiers to retain.
+        Parameters
+        ----------
+        locations : collection of str or None
+            Location identifiers to retain. None leaves the selection unchanged.
+        eof_reference_channel_ids : mapping of str to collection of str, optional
+            Complete channel identifiers by full run code, used to resolve
+            shortened EOF labels before filtering. None uses loaded results.
 
-        Returns:
-            frozenset[str]: Normalized location identifiers that were applied.
+        Returns
+        -------
+        frozenset of str
+            The normalized selection, even if no rows match.
         """
         normalized_locations: frozenset[str] = BaseProcessor.normalize_locations(locations)
         if not normalized_locations:
@@ -306,14 +315,37 @@ class ProcessorCollection:
         return concat(batches, ignore_index=True, sort=False)
 
     def combine_1d_timeseries(self, reset_categoricals: bool = True) -> DataFrame:
-        """Combine DataFrames where dataformat is 'Timeseries'.
-        Group data based on 'internalName', 'Chan ID', and 'Time'.
+        """Combine time series by full run, channel and model time.
 
-        Args:
-            reset_categoricals: Whether to normalize categorical ordering before grouping.
+        Parameters
+        ----------
+        reset_categoricals : bool, optional
+            Sort category labels alphabetically before grouping.
 
-        Returns:
-            DataFrame: Combined and grouped DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            One row per observed ``(internalName, Chan ID, Time)`` in group-key
+            order. Duplicate keys use the column-wise maximum of nonmissing
+            values, including signed values and zero. An empty frame indicates
+            there were no usable time-series frames or group keys were missing.
+
+        Raises
+        ------
+        ValueError
+            If a participating nonempty processor records an incompatible
+            source unit declaration.
+
+        Notes
+        -----
+        Matches available aggregate Chan and EOF attributes by full run code
+        and channel, preferring nonmissing EOF attributes when merging
+        those two sources. Use a common model clock and vertical datum.
+        Expected units are model hours for ``Time``, m³/s for ``Q``, m/s
+        for ``V``, and m for ``US_H`` and ``DS_H``. Source values are
+        carried through without rescaling, rounding or interpolating
+        timestamps. Per-file path columns and processor IDs are dropped.
+        See :meth:`combine_1d_maximums` for the ``HW_D`` calculation.
         """
         logger.debug("Combining 1D Timeseries data.")
         self.align_eof_channel_ids()
@@ -447,17 +479,69 @@ class ProcessorCollection:
         return grouped_df
 
     def combine_1d_maximums(self, reset_categoricals: bool = True, *, keep_discharge_source: bool = False) -> DataFrame:
-        """Combine DataFrames where dataformat is 'Maximums' or 'ccA'.
-        Drop the 'Time' column.
-        Group data based on 'internalName' and 'Chan ID'.
+        r"""Summarize the selected maximums by full run and channel.
 
-        Args:
-            reset_categoricals: Whether to normalize categorical ordering before grouping.
-            keep_discharge_source: Include the file and full path of the contributing Q maximum.
-                Other grouped hydraulic maxima can come from different files.
+        Parameters
+        ----------
+        reset_categoricals : bool, optional
+            Sort category labels alphabetically before grouping.
+        keep_discharge_source : bool, optional
+            Include the contributing discharge file name and absolute path as
+            ``discharge_file`` and ``discharge_path`` when a discharge source is
+            available. Exact discharge ties use the lexically smallest path,
+            then file name. Groups without a matching sourced value have
+            missing provenance when these columns are present.
 
-        Returns:
-            DataFrame: Combined and grouped DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            One row per observed ``(internalName, Chan ID)`` in group-key order.
+            Each column takes its independent maximum over nonmissing values;
+            zero and signed values participate. The table is empty if no
+            maximums or ccA processors qualify or the grouped input is unusable.
+
+        Raises
+        ------
+        ValueError
+            If a participating nonempty processor records an incompatible
+            source unit declaration.
+
+        Notes
+        -----
+        Matches EOF attributes by full run code and channel, aligning uniquely
+        matched truncated EOF channel IDs. Nonmissing EOF values take precedence
+        within that merge. The expected SI units are m³/s for ``Q``, m/s for
+        ``V``, and m for ``US_h`` and ``DS_h`` above the model datum. Values
+        are carried through in source units without conversion. These four
+        maxima can come from different files and times. The report drops
+        ``Time`` from maximums and ccA rows and the optional provenance applies
+        only to the selected signed ``Q``. Use the time-series output to review
+        concurrent hydraulic states.
+
+        Where the required inputs exist, ``HW_D`` is the dimensionless
+        upstream level minus upstream invert, divided by ``Height``. Missing
+        or nonnumeric inputs and zero height leave the ratio missing. Use
+        levels and invert elevations on a common datum and compatible length
+        units, and verify the height represents the intended reference rise.
+
+        Examples
+        --------
+        Two files from the same run may supply different governing quantities.
+
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     collection = ProcessorCollection()
+        ...     for folder, values in (("alpha", "-2,1,3,2"), ("beta", "-4,1,6,2")):
+        ...         path = Path(directory, folder, "Model_1d_Cmx.csv")
+        ...         path.parent.mkdir()
+        ...         header = "Chan ID,Qmax,Time Qmax,Vmax,Time Vmax\n"
+        ...         _ = path.write_text(header + "A," + values + "\n", encoding="utf-8")
+        ...         processor = BaseProcessor.from_file(path)
+        ...         processor.process()
+        ...         collection.add_processor(processor)
+        ...     row = collection.combine_1d_maximums(keep_discharge_source=True).iloc[0]
+        >>> float(row["Q"]), float(row["V"]), Path(row["discharge_path"]).parent.name
+        (-2.0, 6.0, 'alpha')
         """
         logger.debug("Combining 1D Maximums/ccA data.")
         self.align_eof_channel_ids()
@@ -701,13 +785,32 @@ class ProcessorCollection:
         return df
 
     def combine_raw(self, reset_categoricals: bool = True) -> DataFrame:
-        """Concatenate all DataFrames together without any grouping.
+        """Concatenate processed source rows without aggregating them.
 
-        Args:
-            reset_categoricals: Whether to normalize categorical ordering after concatenation.
+        Parameters
+        ----------
+        reset_categoricals : bool, optional
+            Sort category labels alphabetically in the combined frame.
 
-        Returns:
-            DataFrame: Concatenated DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            Processed rows in processor and within-processor order, with the
+            union of their columns and any available per-file provenance.
+            Missing fields remain missing, and zero and signed measurements
+            remain unchanged. Returns an empty frame when every source
+            is empty.
+
+        Raises
+        ------
+        ValueError
+            If a nonempty processor records an incompatible source unit declaration.
+
+        Notes
+        -----
+        The measurements inherit each processor's source units. This table
+        uses the processed frames; original readings, where retained, are
+        available separately on each processor's ``raw_df``.
         """
         logger.debug("Combining raw data without grouping.")
         self._validate_units(self.processors)
@@ -725,14 +828,33 @@ class ProcessorCollection:
         return combined_df
 
     def pomm_combine(self, reset_categoricals: bool = True) -> DataFrame:
-        """Combine DataFrames where dataformat is 'POMM'.
-        No grouping required as DataFrames are already in the correct format.
+        """Concatenate processed PO maximum and minimum records.
 
-        Args:
-            reset_categoricals: Whether to normalize categorical ordering after concatenation.
+        Parameters
+        ----------
+        reset_categoricals : bool, optional
+            Sort category labels alphabetically in the combined frame.
 
-        Returns:
-            DataFrame: Combined DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            Processed POMM records in processor and within-processor order.
+            Run and file metadata identify the original inputs. ``Tmax`` and
+            ``Tmin`` use model hours. ``Max``, ``Min``, ``AbsMax`` and
+            ``SignedAbsMax`` use the units of the row's ``Type`` measurement.
+            Returns an empty frame when no nonempty POMM frames exist.
+
+        Raises
+        ------
+        ValueError
+            If a participating nonempty processor records an incompatible
+            source unit declaration.
+
+        Notes
+        -----
+        Retains all processed rows without grouping and preserves missing
+        values. Interpret the signed and unsigned extrema using the
+        measurement type and the POMM processor's sample-validity rules.
         """
         logger.debug("Combining POMM data.")
 
@@ -757,10 +879,28 @@ class ProcessorCollection:
         return combined_df
 
     def po_combine(self, reset_categoricals: bool = True) -> DataFrame:
-        """Combine processed PO timeseries files into a single tidy DataFrame.
+        """Collect processed plot-output time series in run and sample order.
 
-        Args:
-            reset_categoricals: Whether to normalize categorical ordering after concatenation.
+        Parameters
+        ----------
+        reset_categoricals : bool, optional
+            Sort category labels alphabetically before sorting the rows.
+
+        Returns
+        -------
+        pandas.DataFrame
+            PO records sorted by the available keys ``internalName``,
+            ``Location``, ``Type`` and ``Time``, in that order. ``Time``
+            is in model hours. Signed ``Value`` and its magnitude ``AbsValue``
+            use the units of the row's ``Type`` measurement. Missing
+            measurements remain missing, and duplicate keys are retained.
+            Returns an empty frame when no nonempty PO frames exist.
+
+        Raises
+        ------
+        ValueError
+            If a participating nonempty processor records an incompatible
+            source unit declaration.
         """
         logger.debug("Combining PO timeseries data.")
 
@@ -796,11 +936,15 @@ class ProcessorCollection:
     def get_processors_by_data_type(self, data_types: list[str] | str) -> ProcessorCollection:
         """Retrieve processors matching a specific data_type or list of data_types.
 
-        Args:
-            data_types (list[str] | str): A data_type or list of data_types to match.
+        Parameters
+        ----------
+        data_types : list of str or str
+            One or more data types to match.
 
-        Returns:
-            ProcessorCollection: A new collection of processors with matching data_type(s).
+        Returns
+        -------
+        ProcessorCollection
+            A collection of processors with the requested data types.
         """
         # Ensure it's always a list for uniform processing
         if isinstance(data_types, str):
@@ -886,9 +1030,11 @@ class ProcessorCollection:
     def check_duplicates(self) -> dict[tuple[str, str], list[BaseProcessor]]:
         """Identify processors that share the same run-code (internalName) and data_type.
 
-        Returns:
-            A dict mapping (run_code, data_type) -> list of processors. Only entries
-            where more than one processor share the same key are returned.
+        Returns
+        -------
+        dict of tuple to list
+            Processor lists keyed by (run_code, data_type), including
+            only keys shared by more than one processor.
 
         # coll = ProcessorCollection()
         # for p in processors:
@@ -958,12 +1104,17 @@ class ProcessorCollection:
     def _merge_chan_and_eof(chan_df: DataFrame, eof_df: DataFrame) -> DataFrame:
         """Merge a maximum dataset with EOF data keyed by ``Chan ID`` (EOF wins).
 
-        Args:
-            chan_df (DataFrame): DataFrame from a maximums-style processor.
-            eof_df (DataFrame): DataFrame from EofProcessor.
+        Parameters
+        ----------
+        chan_df : pandas.DataFrame
+            Channel or other maximums-style frame.
+        eof_df : pandas.DataFrame
+            Frame from the EOF processor.
 
-        Returns:
-            DataFrame: Merged DataFrame.
+        Returns
+        -------
+        pandas.DataFrame
+            Merged channel rows with nonmissing EOF fields taking precedence.
         """
         if chan_df.empty:
             return eof_df

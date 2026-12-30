@@ -1,5 +1,7 @@
 # ryan_tuflow/processors/tuflow/maximums_1d/CmxProcessor.py
 
+"""Process TUFLOW one-dimensional channel extrema."""
+
 from __future__ import annotations
 
 __lazy_modules__ = ["pandas"]
@@ -15,7 +17,22 @@ class CmxProcessor(MaxDataProcessor):
     """Processor for '_1d_Cmx.csv' files."""
 
     def process(self) -> None:
-        """Process the '_1d_Cmx.csv' file and save to the class df variable."""
+        """Read and reshape channel discharge and velocity extrema.
+
+        Notes
+        -----
+        Writes ``df`` with ``Chan ID``, ``Time``, ``Q``, ``V`` and
+        run/source metadata. Discharge rows use ``Qmax`` and ``Time Qmax``
+        and have missing velocity. Velocity rows follow, use ``Vmax`` and
+        ``Time Vmax``, and have missing discharge. Each block preserves
+        source row order and signs. Time is expected in model hours,
+        discharge in m³/s and velocity in m/s. Numeric values are carried
+        through in their source units.
+
+        Sets ``processed`` on success. Read and validation failures leave
+        an empty frame. An active selection with no channels sets
+        ``filtered_empty``.
+        """
         self.reset_processing_state()
         logger.info(f"Starting processing of CMX file: {self.log_path}")
 
