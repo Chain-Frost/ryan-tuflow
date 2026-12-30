@@ -195,7 +195,7 @@ def run_asc_to_asc_job(*, executable: Path, job: RasterOperationJob, output_file
         ]
     )
 
-    completed_process: subprocess.CompletedProcess[str] = subprocess.run(
+    completed_process: subprocess.CompletedProcess[str] = subprocess.run(  # noqa: S603 - caller-selected executable and explicit flags
         args=command,
         check=False,
         input="\n",

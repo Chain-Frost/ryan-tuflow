@@ -166,7 +166,7 @@ def _local_gpu_occupancy(exclude_pids: Collection[int]) -> GpuOccupancySnapshot:
 def _bounded_gpu_inspection(exclude_pids: Collection[int], *, timeout_seconds: float) -> GpuOccupancySnapshot:
     """Bound the whole check without leaving work running at interpreter exit."""
     try:
-        completed = subprocess.run(
+        completed = subprocess.run(  # noqa: S603 - current interpreter, fixed worker code and JSON-encoded PIDs
             [
                 sys.executable,
                 "-c",
