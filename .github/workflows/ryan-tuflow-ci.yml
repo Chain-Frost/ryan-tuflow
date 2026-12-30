@@ -124,6 +124,7 @@ jobs:
         working-directory: .support
         run: python repo-scripts/ci_gis_bootstrap.py
       - name: Install GDAL for Linux
+        timeout-minutes: 15
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
