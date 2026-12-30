@@ -53,7 +53,8 @@ def main() -> None:
     if git is None:
         message = "Git CLI is required"
         raise FileNotFoundError(message)
-    timestamp = int(subprocess.check_output([git, "show", "-s", "--format=%ct", "HEAD"], timeout=30))
+    git_command = [git, "show", "-s", "--format=%ct", "HEAD"]
+    timestamp = int(subprocess.check_output(git_command, timeout=30))  # noqa: S603 - Git executable and arguments above
     stamp(Path("pyproject.toml"), calendar_version(timestamp, args.run_number))
     if args.ci:
         with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env:

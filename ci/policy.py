@@ -26,6 +26,17 @@ def check_notices(root: Path, payload: ZipFile, info: str) -> None:
         )
 
 
+def check_literal_ruff_paths(root: Path) -> None:
+    """Catch stale explicit Ruff paths after files move or are deleted."""
+    config = tomllib.loads((root / "ruff.toml").read_text(encoding="utf-8"))
+    lint = config.get("lint", {})
+    for table in ("per-file-ignores", "extend-per-file-ignores"):
+        for pattern in lint.get(table, {}):
+            if pattern.startswith("!") or any(character in pattern for character in "*?[]{}"):
+                continue
+            require((root / pattern).is_file(), f"stale Ruff exemption path: {pattern}")
+
+
 def check(root: Path, name: str, *, wheel: bool, release: bool) -> None:
     """Check declarations and payload without importing or executing wheel contents."""
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -47,6 +58,7 @@ def check(root: Path, name: str, *, wheel: bool, release: bool) -> None:
                 "reverse dependency on Ryan Tools",
             )
     if not (wheel or release):
+        check_literal_ruff_paths(root)
         return
     files = list((root / "dist").iterdir())
     require(len(files) == 1, "expected one distribution")

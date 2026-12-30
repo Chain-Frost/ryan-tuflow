@@ -32,6 +32,8 @@ def parse_reporting_numbers(values: pd.Series, *, column: str, allow_missing: bo
 
     Examples
     --------
+    >>> import pandas as pd
+    >>> from ryan_tuflow.processors.tuflow.reporting_location_helpers import parse_reporting_numbers
     >>> values = pd.Series(["-2.5", "-99999", "**********"])
     >>> parsed = parse_reporting_numbers(values, column="Flow")
     >>> float(parsed.iloc[0])

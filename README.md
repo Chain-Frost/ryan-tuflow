@@ -11,6 +11,9 @@ simulation outputs in Python. For batch execution and ready-made reports, use th
 | Tables from multiple simulations | [Result types and processors](docs/PROCESSORS.md) |
 | Hourly GeoTIFFs or XMDF data | [Locate small timesteps](#hpc-timestep-hotspot-analysis) |
 
+The base wheel includes a tested offline example in [capabilities.json](src/ryan_tuflow/capabilities.json).
+With Ryan Tools installed, use `ryan-tools guide tuflow.parse_run` to inspect its assumptions and expected result.
+
 ## Install from PyPI
 
 Use Python 3.11 or later. The first example uses the base package.

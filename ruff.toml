@@ -21,6 +21,8 @@ select = [
     "PLE",    # Pylint errors
     "PLW",    # Pylint warnings
     "RUF",    # Ruff-specific rules
+    "PGH003", # enforce specific type-checker suppressions
+    "PGH004", # enforce rule-specific noqa comments
 
     # Modern Python.
     "UP",     # pyupgrade
@@ -34,6 +36,13 @@ select = [
     "INP",    # prevent accidental implicit namespace packages
 
     # Code quality and maintainability.
+    "ANN001", # annotate function arguments
+    "ANN002", # annotate variadic positional arguments
+    "ANN003", # annotate variadic keyword arguments
+    "ANN202", # annotate private-function returns
+    "ANN204", # annotate special-method returns
+    "ANN205", # annotate static-method returns
+    "ANN206", # annotate class-method returns
     "A",      # built-in shadowing
     "ARG",    # unused arguments
     "BLE",    # broad exception handling
@@ -79,7 +88,6 @@ ignore = [
     "E114",   # indentation with invalid multiple in comments
     "E117",   # over-indented
     "ISC001", # conflicts with Ruff's formatter
-    "E731",   # conditional named lambdas are retained where they select a small strategy
     "RET504", # named return values aid typing, debugging, and domain readability
     "SIM105", # explicit exception suppression is clearer in cleanup and compatibility code
     "SIM108", # expanded branches are preferred when they make workflow choices clearer
@@ -90,11 +98,8 @@ ignore = [
     "TRY004", # configuration validation consistently exposes ValueError for invalid values and shapes
     "PLC0415", # local imports intentionally defer optional, GIS, and application-environment dependencies
     "N999",   # processor modules retain format-derived names used by dynamic discovery
-    "NPY002", # migrating legacy random streams would change reproducibility and requires dedicated tests
     "PERF401", # explicit accumulation loops preserve room for validation and diagnostic steps
-    "PERF403", # explicit mapping construction is clearer for conditional domain transformations
     "PT011",  # exception-message matching is useful when chosen per test, not as a blanket migration rewrite
-    "S603",   # subprocess execution is an explicit repository function; shell and path risks remain checked separately
 
     # The repository uses built-in exceptions with contextual call-site messages;
     # requiring a custom exception class for each message would add noise.
@@ -109,7 +114,7 @@ convention = "numpy"
 
 [lint.per-file-ignores]
 # Match the scientific modules selected in pyproject.toml.
-"!{src/ryan_tuflow/functions/tuflow/grid_review.py,src/ryan_tuflow/processors/tuflow/base_processor.py,src/ryan_tuflow/processors/tuflow/max_data_processor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/CmxProcessor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/NmxProcessor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/ccAProcessor.py,src/ryan_tuflow/processors/tuflow/processor_collection.py,src/ryan_tuflow/functions/tuflow/peak_membership.py,src/ryan_tuflow/functions/tuflow/po_timeseries_checks.py,src/ryan_tuflow/functions/tuflow/po_vector_units.py,src/ryan_tuflow/functions/tuflow/sample_validity.py,src/ryan_tuflow/processors/tuflow/reporting_location_helpers.py,src/ryan_tuflow/processors/tuflow/timeseries_helpers.py}" = ["D"]
+"!{src/ryan_tuflow/functions/tuflow/grid_review.py,src/ryan_tuflow/functions/tuflow/hourly_dt_hotspots.py,src/ryan_tuflow/functions/tuflow/peak_membership.py,src/ryan_tuflow/functions/tuflow/po_placement.py,src/ryan_tuflow/functions/tuflow/po_section_trials.py,src/ryan_tuflow/functions/tuflow/po_timeseries_checks.py,src/ryan_tuflow/functions/tuflow/po_vector_units.py,src/ryan_tuflow/functions/tuflow/population_review.py,src/ryan_tuflow/functions/tuflow/sample_validity.py,src/ryan_tuflow/functions/tuflow/soil_loss_validation.py,src/ryan_tuflow/functions/tuflow/xmdf_hotspots.py,src/ryan_tuflow/processors/tuflow/base_processor.py,src/ryan_tuflow/processors/tuflow/max_data_processor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/CmxProcessor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/NmxProcessor.py,src/ryan_tuflow/processors/tuflow/maximums_1d/ccAProcessor.py,src/ryan_tuflow/processors/tuflow/processor_collection.py,src/ryan_tuflow/processors/tuflow/reporting_location_helpers.py,src/ryan_tuflow/processors/tuflow/timeseries_helpers.py}" = ["D"]
 "tests/**/*.py" = ["A", "E402", "INP001", "N", "S101", "S108", "SLF001"]
 "src/ryan_tuflow/processors/tuflow/maximums_1d/ccAProcessor.py" = ["BLE001", "N801"]
 "src/ryan_tuflow/processors/tuflow/base_processor.py" = ["BLE001", "C901"]
@@ -118,50 +123,23 @@ convention = "numpy"
 "src/ryan_tuflow/processors/tuflow/maximums_1d/NmxProcessor.py" = ["BLE001"]
 "src/ryan_tuflow/processors/tuflow/other_processors/ChanProcessor.py" = ["BLE001"]
 "src/ryan_tuflow/processors/tuflow/other_processors/EOFProcessor.py" = ["BLE001", "C901", "PTH123"]
-"src/ryan_tuflow/processors/tuflow/other_processors/POMMProcessor.py" = ["BLE001"]
 "src/ryan_tuflow/processors/tuflow/other_processors/POProcessor.py" = ["BLE001", "C901"]
 "src/ryan_tuflow/processors/tuflow/other_processors/RLLQmxProcessor.py" = ["BLE001"]
-"src/ryan_tuflow/processors/tuflow/processor_collection.py" = ["BLE001", "C901"]
+"src/ryan_tuflow/processors/tuflow/processor_collection.py" = ["C901"]
 "src/ryan_tuflow/processors/tuflow/timeseries_1d/HProcessor.py" = ["BLE001"]
 "src/ryan_tuflow/processors/tuflow/timeseries_processor.py" = ["BLE001"]
 "src/ryan_tuflow/functions/parse_tlf.py" = ["BLE001", "C901"]
 "src/ryan_tuflow/functions/tlf_missing_runs.py" = ["C901"]
 "src/ryan_tuflow/classes/suffixes_and_dtypes.py" = ["C901"]
-"tests/generate_tlf_snapshot.py" = ["BLE001"]
-"tests/regression/test_eg02_regression.py" = ["C901"]
-"tests/test_logging_regression.py" = ["BLE001"]
-"tests/scripts/tuflow/test_pomm_combine.py" = ["ARG003"]
-"tests/scripts/test_run_tuflow_simulations.py" = ["ARG001"]
-"tests/scripts/test_wrappers.py" = ["ERA001"]
-"tests/scripts/tuflow/test_tuflow_logsummary.py" = ["ERA001"]
-"tests/orchestrators/gdal/test_raster_maintenance_coverage.py" = ["ARG005"]
-"tests/orchestrators/gdal/test_raster_merge.py" = ["ERA001"]
-"tests/orchestrators/gdal/test_raster_workflows_coverage.py" = ["ARG001"]
-"tests/orchestrators/tuflow/test_orchestrator_tlf_missing_runs.py" = ["ARG001"]
-"tests/orchestrators/tuflow/test_orchestrator_tuflow_logsummary.py" = ["ERA001"]
-"tests/processors/tuflow/module11_logging_harness.py" = ["ARG001"]
 "tests/processors/tuflow/maximums_1d/test_cmx_processor.py" = ["ARG002"]
 "tests/processors/tuflow/maximums_1d/test_nmx_processor.py" = ["ARG002"]
 "tests/processors/tuflow/other_processors/test_chan_processor.py" = ["ARG002"]
 "tests/processors/tuflow/other_processors/test_eof_processor.py" = ["ARG002"]
 "tests/processors/tuflow/other_processors/test_po_processor_coverage.py" = ["ARG002"]
-"tests/processors/tuflow/other_processors/test_pomm_processor.py" = ["ERA001"]
 "tests/processors/tuflow/other_processors/test_rll_qmx_processor.py" = ["ARG002"]
 "tests/processors/tuflow/test_base_processor.py" = ["ARG002"]
-"tests/processors/tuflow/test_processor_collection_persistence.py" = ["ARG001", "ARG002"]
-"tests/processors/tuflow/test_robustness.py" = ["BLE001"]
 "tests/processors/tuflow/timeseries_1d/test_h_processor.py" = ["ARG002"]
-"tests/functions/RORB/test_read_rorb_files.py" = ["ERA001"]
-"tests/functions/generate_expected_files.py" = ["PTH123"]
-"tests/functions/test_dashboard_workflow.py" = ["ARG001", "ARG002"]
-"tests/functions/test_data_processing.py" = ["ERA001"]
-"tests/functions/test_file_utils.py" = ["ERA001", "PTH123"]
-"tests/functions/test_file_utils_errors.py" = ["ARG002"]
-"tests/functions/test_lidar_processing.py" = ["ARG001"]
-"tests/functions/test_misc_functions.py" = ["ERA001"]
-"tests/functions/test_parse_tlf_real_world.py" = ["ERA001", "PTH123"]
 "tests/functions/tuflow/test_asc_to_asc_runner.py" = ["ARG001", "ERA001"]
-"tests/functions/tuflow/test_pomm_utils.py" = ["ARG002"]
 "src/ryan_tuflow/functions/tuflow/asc_to_asc_raster_operations.py" = ["C901"]
 "src/ryan_tuflow/functions/tuflow/po_timeseries_checks.py" = ["BLE001", "C901"]
 "src/ryan_tuflow/functions/tuflow/tuflow_common.py" = ["BLE001", "C901"]

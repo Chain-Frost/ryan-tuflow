@@ -195,10 +195,11 @@ def test_ordinals_require_a_shared_cuda_selection_environment(
             monkeypatch.delenv(key, raising=False)
         else:
             monkeypatch.setenv(key, value)
-    external: dict[str, str] = {}
-    for key, value in (("CUDA_VISIBLE_DEVICES", external_visible), ("CUDA_DEVICE_ORDER", external_order)):
-        if value is not None:
-            external[key] = value
+    external = {
+        key: value
+        for key, value in (("CUDA_VISIBLE_DEVICES", external_visible), ("CUDA_DEVICE_ORDER", external_order))
+        if value is not None
+    }
 
     class ExternalProcess:
         def __init__(self) -> None:

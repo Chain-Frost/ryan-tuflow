@@ -218,8 +218,7 @@ def parse_run_meta_from_filename(path: Path) -> dict[str, str]:
         meta["AEP"] = p.aep.text_repr
         if p.aep.numeric_value is not None:
             meta["AEP_value"] = str(p.aep.numeric_value)
-    for k, v in p.run_code_parts.items():
-        meta[k] = v
+    meta.update(p.run_code_parts)
     return meta
 
 

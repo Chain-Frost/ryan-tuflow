@@ -34,10 +34,21 @@ _DATASET_ALIASES: Mapping[str, tuple[str, ...]] = {
 class XmdfReader(Protocol):
     """Narrow adapter for PyTUFLOW XMDF surfaces and stored-time access."""
 
-    def data_types(self, filter_by: str | None = None) -> list[str]: ...
-    def stored_times(self, data_type: str) -> list[float]: ...
-    def surface(self, data_type: str, time: float) -> pd.DataFrame: ...
-    def clear_cache(self) -> None: ...
+    def data_types(self, filter_by: str | None = None) -> list[str]:
+        """List names of available temporal result datasets."""
+        ...
+
+    def stored_times(self, data_type: str) -> list[float]:
+        """Return native stored output times in hours."""
+        ...
+
+    def surface(self, data_type: str, time: float) -> pd.DataFrame:
+        """Read one vertex surface at the supplied output time."""
+        ...
+
+    def clear_cache(self) -> None:
+        """Release cached surfaces."""
+        ...
 
 
 class _RawPyTuflowMesh(Protocol):
@@ -65,6 +76,7 @@ class PyTuflowXmdfReader:
 
     def data_types(self, filter_by: str | None = None) -> list[str]:
         # The native list keeps non-temporal group qualifiers that the public names can conflate.
+        """List temporal result names, optionally filtering the public type list."""
         temporal = {name.lower() for name in self._native.data_types() if "/" not in name}
         available = self._reader.data_types() if filter_by is None else self._reader.data_types(filter_by)
         return [name for name in available if name.lower() in temporal]
@@ -81,6 +93,7 @@ class PyTuflowXmdfReader:
         return [float(value) for value in self._native.times(data_type)]
 
     def surface(self, data_type: str, time: float) -> pd.DataFrame:
+        """Read a temporal vertex surface at the supplied output time."""
         self._require_temporal_type(data_type)
         surface = self._reader.surface(data_type, time)
         if not isinstance(surface, pd.DataFrame):
@@ -90,6 +103,7 @@ class PyTuflowXmdfReader:
 
     def clear_cache(self) -> None:
         # Unbounded PyMesh surface caches otherwise grow with every timestamp.
+        """Release cached surfaces held by the native mesh driver."""
         self._native.clear_cache()
 
 
@@ -104,6 +118,7 @@ class XmdfVertexSurface:
 
     @property
     def size(self) -> int:
+        """Return the number of vertices in the surface."""
         return int(self.value.size)
 
 
@@ -112,7 +127,28 @@ def _canonical_name(label: str) -> str:
 
 
 def resolve_xmdf_types(available: Sequence[str], overrides: Mapping[str, str] | None = None) -> dict[str, str]:
-    """Resolve exact type names, rejecting missing required or ambiguous matches."""
+    """Map supported parameters to the available XMDF dataset names.
+
+    Parameters
+    ----------
+    available : sequence of str
+        Exact names of temporal XMDF source datasets.
+    overrides : mapping of str to str or None, optional
+        Explicit parameter-to-source mappings. Names are matched after
+        case-folding and normalizing punctuation to separators.
+
+    Returns
+    -------
+    dict of str to str
+        Exact source names keyed by Nu, Nc and Nd, plus resolved optional
+        dt, depth, velocity and water_level datasets.
+
+    Raises
+    ------
+    ValueError
+        If a required or explicitly requested dataset is unavailable, more
+        than one dataset matches a parameter, or a source is reused.
+    """
     result: dict[str, str] = {}
     normalized: dict[str, list[str]] = {}
     for name in available:
@@ -167,7 +203,36 @@ def selected_xmdf_times(
     end_time_hr: float | None,
     every: int,
 ) -> tuple[float, ...]:
-    """Select actual stored output timestamps, not an assumed hourly calendar."""
+    """Select stored elapsed output times common to the selected XMDF datasets.
+
+    Parameters
+    ----------
+    reader : XmdfReader
+        Reader exposing the native per-dataset Times arrays in hours.
+    names : mapping of str to str
+        Nonempty parameter-to-dataset mapping. The first dataset supplies
+        the reference time sequence.
+    start_time_hr : float or None
+        Inclusive lower time bound in hours, within 1e-8 hours, or None.
+    end_time_hr : float or None
+        Inclusive upper time bound in hours, within 1e-8 hours, or None.
+    every : int
+        Positive stride in stored samples after filtering the reference
+        sequence by the bounds.
+
+    Returns
+    -------
+    tuple of float
+        Selected times from the reference dataset in ascending order, in
+        hours. Every selected dataset must have a stored output within 1e-7
+        hours of each selected time.
+
+    Raises
+    ------
+    ValueError
+        If bounds or stride are invalid, the selection is empty, a dataset
+        has empty, nonfinite or non-increasing times, or a sample is missing.
+    """
     _validate_time_options(start_time_hr, end_time_hr, every)
     if not names:
         message = "Select at least one XMDF temporal dataset"
@@ -205,7 +270,33 @@ def validate_xmdf_surface(
     parameter: str,
     reference: XmdfVertexSurface | None,
 ) -> XmdfVertexSurface:
-    """Validate vertex alignment and active flags for a PyTUFLOW surface."""
+    """Validate the coordinates, data and active flags in a PyTUFLOW surface.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        One row per vertex with x, y, active and value columns. For velocity
+        without scalar value, use value-x and value-y components in the same
+        units to compute the speed. Coordinates and values retain source units.
+    parameter : str
+        Parameter key. The velocity key permits the component form.
+    reference : XmdfVertexSurface or None
+        Reference vertex order and coordinates, if comparison is required.
+
+    Returns
+    -------
+    XmdfVertexSurface
+        One-dimensional float64 x and y arrays, float32 values and boolean
+        validity flags. A vertex is valid if it is active and its source
+        and float32 values are finite.
+
+    Raises
+    ------
+    ValueError
+        If required columns or active flags are invalid, coordinates are
+        empty or nonfinite, lengths differ, or the ordered coordinates do
+        not match the reference within 1e-6 in source coordinate units.
+    """
     vector_velocity = parameter == "velocity" and "value" not in frame.columns
     required = {"x", "y", "active"} | ({"value-x", "value-y"} if vector_velocity else {"value"})
     if not required.issubset(frame.columns):
@@ -245,7 +336,36 @@ def validate_xmdf_surface(
 def selected_nodes(
     surface: XmdfVertexSurface, mask: NDArray[np.bool_], *, limit: int, smallest: bool = False
 ) -> NDArray[np.int64]:
-    """Bound output size; prefer the largest control ratio or lowest timestep."""
+    """Select a bounded set of qualifying XMDF vertices.
+
+    Parameters
+    ----------
+    surface : XmdfVertexSurface
+        Source surface with one value per vertex.
+    mask : numpy.ndarray of bool
+        One-dimensional qualifying mask in vertex order. Include only valid
+        values when ranking is required.
+    limit : int
+        Maximum number of returned vertices, expected to be nonnegative.
+    smallest : bool, optional
+        When truncating, prefer the smallest values if True, or the largest
+        if False. Break equal-value ties by ascending vertex index.
+
+    Returns
+    -------
+    numpy.ndarray of int64
+        Zero-based vertex indices in source order when all qualify within
+        the limit, or in priority order when truncation is required.
+
+    Examples
+    --------
+    >>> import pandas as pd
+    >>> from ryan_tuflow.functions.tuflow.xmdf_hotspots import selected_nodes, validate_xmdf_surface
+    >>> frame = pd.DataFrame({"x": [0, 1, 2], "y": [0, 0, 0], "active": True, "value": [3, 1, 1]})
+    >>> surface = validate_xmdf_surface(frame, parameter="dt", reference=None)
+    >>> selected_nodes(surface, surface.valid, limit=2, smallest=True).tolist()
+    [1, 2]
+    """
     indices = np.flatnonzero(mask).astype(np.int64)
     if len(indices) <= limit:
         return indices
@@ -265,7 +385,40 @@ def control_snapshot_records(
     maximum_points: int,
     optional: Mapping[str, XmdfVertexSurface],
 ) -> tuple[list[dict[str, object]], int]:
-    """Report near-limit active vertices; do not imply connected cell areas."""
+    """Report active near-limit vertices for a single XMDF control snapshot.
+
+    Parameters
+    ----------
+    mesh_name : str
+        Source mesh file label for provenance.
+    time_hr : float
+        Stored elapsed output time in hours.
+    parameter : str
+        Dimensionless control parameter key, typically Nu, Nc or Nd.
+    surface : XmdfVertexSurface
+        Control values and valid mask for the selected time.
+    limit : float
+        Positive dimensionless control limit.
+    near_fraction : float
+        Dimensionless fraction of the limit. Comparison with the float32
+        product is inclusive.
+    maximum_points : int
+        Nonnegative maximum count of point records to retain. Truncation
+        prefers larger values.
+    optional : mapping of str to XmdfVertexSurface
+        Additional surfaces in the same vertex order, coordinates and output
+        time, whose valid values are reported in their source units.
+
+    Returns
+    -------
+    list of dict
+        Retained point records with vertex index, source coordinates,
+        dimensionless value-to-limit ratio and available coincident values.
+        An unavailable coincident value is None.
+    int
+        Total qualifying vertex count before truncation. The count has no
+        area weighting or connectivity interpretation.
+    """
     near = surface.valid & (surface.value >= near_limit_threshold(limit, near_fraction))
     total = int(np.count_nonzero(near))
     rows: list[dict[str, object]] = []
@@ -297,7 +450,33 @@ def dt_snapshot_records(
     low_dt: float,
     maximum_points: int,
 ) -> tuple[list[dict[str, object]], int]:
-    """Return actual dt surfaces only when the XMDF contains a dt dataset."""
+    """Report active low-timestep vertices for a stored XMDF dt snapshot.
+
+    Parameters
+    ----------
+    mesh_name : str
+        Source mesh file label for provenance.
+    time_hr : float
+        Stored elapsed output time in hours.
+    dt : XmdfVertexSurface
+        Values in seconds and valid mask from an actual dt dataset.
+    controls : mapping of str to XmdfVertexSurface
+        Optional dimensionless control values in the same vertex order and
+        coordinates at the same stored time.
+    low_dt : float
+        Inclusive cutoff in seconds. Only positive valid dt values qualify.
+    maximum_points : int
+        Nonnegative maximum count of point records to retain. Truncation
+        prefers lower dt.
+
+    Returns
+    -------
+    list of dict
+        Retained point records with vertex index, source coordinates, dt in
+        seconds and coincident controls. An invalid control value is None.
+    int
+        Total qualifying vertex count before truncation.
+    """
     low = dt.valid & (dt.value > 0) & (dt.value <= low_dt)
     total = int(np.count_nonzero(low))
     rows: list[dict[str, object]] = []
