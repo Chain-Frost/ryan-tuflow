@@ -1,5 +1,6 @@
 """Content identity and failure-safe publication for the PO measurement cache."""
 
+import errno
 import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -7,11 +8,12 @@ from math import copysign, isnan
 from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
-from typing import cast
+from typing import Literal, cast
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from ryan_core.functions import file_publication
 
 from ryan_tuflow.functions.tuflow import po_measurement_cache as cache
 from ryan_tuflow.functions.tuflow.po_timeseries_checks import read_po_measurement
@@ -107,25 +109,83 @@ def test_corrupt_entry_is_bypassed_and_preserved(source: Path, tmp_path: Path, *
     assert entry.read_bytes() == damaged
 
 
+@pytest.mark.parametrize("blocked_operation", [None, "open", "publish"])
 def test_concurrent_publication_reuses_the_winner(
-    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked_operation: Literal["open", "publish"] | None
 ) -> None:
     folder = tmp_path / "cache"
-    barrier = Barrier(2, timeout=10)
+    parse_barrier = Barrier(2, timeout=10)
+    publish_barrier = Barrier(2, timeout=10)
+    original_open = os.open
+    original_publish = file_publication.publish_new_path
+    blocked_operations = 0
 
     def synchronized_read(path: Path, measurement: str) -> tuple[list[float], dict[str, list[float]]]:
         result = read_po_measurement(path, measurement)
-        barrier.wait()
+        parse_barrier.wait()
         return result
 
+    def synchronized_publish(stage: Path, destination: Path) -> None:
+        nonlocal blocked_operations
+        publish_barrier.wait()
+        try:
+            original_publish(stage, destination)
+        except (FileExistsError, PermissionError) as exc:
+            if blocked_operation == "publish":
+                blocked_operations += 1
+                raise PermissionError(errno.EACCES, "Simulated rename denial", destination) from exc
+            raise
+
+    def blocked_open(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal blocked_operations
+        if isinstance(path, Path) and path.parent == folder and path.suffix == ".parquet" and not blocked_operations:
+            blocked_operations += 1
+            raise PermissionError(errno.EACCES, "Simulated sharing violation", path)
+        return original_open(path, flags, mode, dir_fd=dir_fd)
+
     monkeypatch.setattr(cache, "read_po_measurement", synchronized_read)
+    monkeypatch.setattr(file_publication, "publish_new_path", synchronized_publish)
+    if blocked_operation == "open":
+        if os.name != "nt":
+            monkeypatch.setattr(cache, "_CACHE_OPEN_RETRY_DELAYS", (0.01,))
+        monkeypatch.setattr(os, "open", blocked_open)
     with ThreadPoolExecutor(max_workers=2) as workers:
         futures = [workers.submit(cache.read_cached_po_measurement, source, "Flow", cache_dir=folder) for _ in range(2)]
         receipts = [future.result(timeout=15) for future in futures]
-    assert {receipt.status for receipt in receipts} == {"populated", "hit"}
+    assert blocked_operations == int(blocked_operation is not None)
+    outcomes = [(receipt.status, receipt.reason) for receipt in receipts]
+    assert set(outcomes) == {("populated", None), ("hit", None)}, outcomes
     assert receipts[0].key == receipts[1].key
     (entry,) = folder.iterdir()
     assert entry.name == f"{receipts[0].key}.parquet"
+
+
+@pytest.mark.parametrize("entry_contents", [None, b"corrupt"])
+def test_publish_denial_without_a_verified_winner_bypasses_cache(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry_contents: bytes | None
+) -> None:
+    folder = tmp_path / "cache"
+
+    def denied_publish(_stage: Path, destination: Path) -> None:
+        if entry_contents is not None:
+            destination.write_bytes(entry_contents)
+        raise PermissionError(errno.EACCES, "Simulated rename denial", destination)
+
+    monkeypatch.setattr(file_publication, "publish_new_path", denied_publish)
+    receipt = cache.read_cached_po_measurement(source, "Flow", cache_dir=folder)
+    assert (receipt.status, receipt.reason) == ("bypassed", "cache_publish_failed")
+    assert receipt.records["Z, first"][0] == -2.5
+    if entry_contents is None:
+        assert list(folder.iterdir()) == []
+    else:
+        (entry,) = folder.iterdir()
+        assert entry.read_bytes() == entry_contents
 
 
 def test_source_changes_during_parsing_are_not_cached(

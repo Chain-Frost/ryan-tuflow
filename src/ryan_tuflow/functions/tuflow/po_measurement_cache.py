@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from math import isfinite
 from pathlib import Path
+from time import sleep as _sleep
 from typing import Literal, cast
 
 import pyarrow as pa
@@ -24,6 +25,7 @@ _CACHE_VERSION = 1
 _IDENTITY = b"ryan.po.measurement"
 _CHECKSUM = b"ryan.po.checksum"
 _CACHE_ERRORS = (OSError, ValueError, TypeError, pa.ArrowException)
+_CACHE_OPEN_RETRY_DELAYS = (0.01, 0.02, 0.04, 0.08) if os.name == "nt" else ()
 _Stamp = tuple[int, int, int, int, int]
 
 
@@ -101,14 +103,28 @@ def _table_checksum(table: pa.Table, identity: bytes) -> bytes:
     return digest.hexdigest().encode("ascii")
 
 
-def _read_entry(entry: Path, identity: bytes) -> tuple[list[float], dict[str, list[float]]]:
+def _open_cache_entry(entry: Path) -> tuple[int, _Stamp]:
     info = entry.lstat()
     if not stat.S_ISREG(info.st_mode) or has_linked_component(entry):
         msg = "Expected an ordinary cache file"
         raise ValueError(msg)
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(entry, flags), "rb") as stream:
-        stamp = _stamp(info)
+    return os.open(entry, flags), _stamp(info)
+
+
+def _read_entry(entry: Path, identity: bytes) -> tuple[list[float], dict[str, list[float]]]:
+    # Windows exposes the new name before the rename releases its delete handle.
+    # The CRT open reports a sharing violation as PermissionError.
+    for delay in _CACHE_OPEN_RETRY_DELAYS:
+        try:
+            descriptor, stamp = _open_cache_entry(entry)
+        except PermissionError:
+            _sleep(delay)
+        else:
+            break
+    else:
+        descriptor, stamp = _open_cache_entry(entry)
+    with os.fdopen(descriptor, "rb") as stream:
         try:
             opened = _opened_stamp(stream.fileno(), stamp)
         except _SourceChangedError as exc:
@@ -158,11 +174,12 @@ def _check_cache_dir(cache_dir: Path) -> None:
         raise _LinkedCacheDirectoryError
 
 
-def _publish_entry(entry: Path, table: pa.Table, check_source: Callable[[], None]) -> None:
+def _publish_entry(entry: Path, make_table: Callable[[], pa.Table], check_source: Callable[[], None]) -> None:
     _check_cache_dir(entry.parent)
     entry.parent.mkdir(parents=True, exist_ok=True)
     _check_cache_dir(entry.parent)
     with staged_new_output(entry) as stage:
+        table = make_table()
         with pq.ParquetWriter(stage, table.schema, use_dictionary=False, write_page_checksum=True) as writer:
             writer.write_table(table)
         check_source()
@@ -185,21 +202,23 @@ def _populate_entry(
     try:
         if _fingerprint(path) != fingerprint:
             raise _SourceChangedError
-        _check_cache_dir(entry.parent)
-        if refresh and os.path.lexists(entry):
-            raise FileExistsError(entry)
-        _publish_entry(entry, _make_table(identity, hours, records), lambda: _check_source(path, stamp))
-    except FileExistsError:
         try:
-            saved_hours, saved_records = _read_entry(entry, identity)
-            if refresh:
-                # The verified destination is immutable and describes this exact input.
-                status = "refreshed"
+            _publish_entry(entry, lambda: _make_table(identity, hours, records), lambda: _check_source(path, stamp))
+        except (FileExistsError, PermissionError) as exc:
+            # A concurrent Windows rename can also surface as a permission error.
+            # Only a fully verified destination establishes that publication won.
+            try:
+                saved_hours, saved_records = _read_entry(entry, identity)
+            except _CACHE_ERRORS:
+                status = "bypassed"
+                reason = "invalid_cache_entry" if isinstance(exc, FileExistsError) else "cache_publish_failed"
             else:
-                hours, records = saved_hours, saved_records
-                status = "hit"
-        except _CACHE_ERRORS:
-            status, reason = "bypassed", "invalid_cache_entry"
+                if refresh:
+                    # The verified destination is immutable and describes this exact input.
+                    status = "refreshed"
+                else:
+                    hours, records = saved_hours, saved_records
+                    status = "hit"
     except _SourceChangedError:
         return CachedMeasurement(*read_po_measurement(path, measurement), "bypassed", None, None, "source_changed")
     except _LinkedCacheDirectoryError:
