@@ -152,7 +152,8 @@ def test_concurrent_publication_reuses_the_winner(
     monkeypatch.setattr(cache, "read_po_measurement", synchronized_read)
     monkeypatch.setattr(file_publication, "publish_new_path", synchronized_publish)
     if blocked_operation == "open":
-        monkeypatch.setattr(cache, "_CACHE_OPEN_RETRY_DELAYS", cache._CACHE_OPEN_RETRY_DELAYS or (0.01,))
+        if os.name != "nt":
+            monkeypatch.setattr(cache, "_CACHE_OPEN_RETRY_DELAYS", (0.01,))
         monkeypatch.setattr(os, "open", blocked_open)
     with ThreadPoolExecutor(max_workers=2) as workers:
         futures = [workers.submit(cache.read_cached_po_measurement, source, "Flow", cache_dir=folder) for _ in range(2)]
