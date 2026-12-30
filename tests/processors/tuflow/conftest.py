@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
@@ -53,7 +53,7 @@ def change_cwd() -> Callable[[Path], AbstractContextManager[None]]:
     """Fixture that returns a context manager to temporarily change the working directory."""
 
     @contextmanager
-    def _change_cwd(path: Path) -> Iterator[None]:
+    def _change_cwd(path: Path) -> Generator[None]:
         original_cwd = Path.cwd()
         os.chdir(path)
         try:
