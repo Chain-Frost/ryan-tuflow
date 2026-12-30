@@ -57,3 +57,13 @@ markers = [
   "slow: optional longer-running integration checks",
   "external: requires an explicitly supplied native application or executable",
 ]
+
+[tool.scientific-docstrings]
+modules = [
+  "ryan_tuflow.functions.tuflow.peak_membership",
+  "ryan_tuflow.functions.tuflow.po_timeseries_checks",
+  "ryan_tuflow.functions.tuflow.po_vector_units",
+  "ryan_tuflow.functions.tuflow.sample_validity",
+  "ryan_tuflow.processors.tuflow.reporting_location_helpers",
+  "ryan_tuflow.processors.tuflow.timeseries_helpers",
+]

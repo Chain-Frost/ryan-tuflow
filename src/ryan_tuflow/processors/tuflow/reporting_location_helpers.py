@@ -7,11 +7,37 @@ import pandas as pd
 
 
 def parse_reporting_numbers(values: pd.Series, *, column: str, allow_missing: bool = True) -> pd.Series:
-    """Keep signed float64 measurements and treat documented missing tokens as null.
+    """Parse reporting-location measurements as signed float64 values.
 
-    The TUFLOW -99999 sentinel is missing, not a legitimate hydraulic value.
-    Unexpected text and nonfinite numbers remain invalid rather than silently
-    becoming null. Numerical formatting is not rounded to float32.
+    Parameters
+    ----------
+    values : pandas.Series
+        Source measurement cells in their original units.
+    column : str
+        Source column label for error messages.
+    allow_missing : bool, optional
+        Allow missing cells and missing-value sentinels.
+
+    Returns
+    -------
+    pandas.Series
+        float64 measurements with original index, sign and units. Blank
+        values, ten asterisks and -99999 are represented as NaN.
+
+    Raises
+    ------
+    ValueError
+        If a value contains unexpected text or a nonfinite number, or if
+        missing values are present with allow_missing=False.
+
+    Examples
+    --------
+    >>> values = pd.Series(["-2.5", "-99999", "**********"])
+    >>> parsed = parse_reporting_numbers(values, column="Flow")
+    >>> float(parsed.iloc[0])
+    -2.5
+    >>> parsed.isna().tolist()
+    [False, True, True]
     """
     raw = values.astype("string").str.strip()
     missing = raw.isna() | raw.isin(["", "**********"])

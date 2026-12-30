@@ -8,11 +8,40 @@ VectorQuantity = Literal["velocity", "unit_discharge"]
 def validate_vector_threshold(
     declared_quantity: VectorQuantity | None, *, vector_source: str, vector_units: str
 ) -> VectorQuantity:
-    """Check the reader's canonical quantity/units against the declared threshold.
+    """Validate the quantity and unit of a PO vector threshold.
 
-    Dataset names and units here are the reader's contract, not independent
-    verification of an XMDF's physical units. No vector or threshold rescaling
-    is performed.
+    Parameters
+    ----------
+    declared_quantity : VectorQuantity or None
+        Quantity associated with the threshold, or None to infer it from
+        the selected reader dataset.
+    vector_source : str
+        Reader dataset label. Supported labels are 'velocity',
+        'vector velocity', 'unit flow' and 'vector unit flow'.
+    vector_units : str
+        Reader unit string. Velocity requires 'm/s' and unit discharge
+        requires 'm^2/s'.
+
+    Returns
+    -------
+    VectorQuantity
+        Canonical quantity, either 'velocity' or 'unit_discharge'.
+
+    Raises
+    ------
+    ValueError
+        If the dataset and unit pair is unsupported or the declared
+        threshold quantity differs from the reader quantity.
+
+    Notes
+    -----
+    Uses the reader's dataset labels and canonical units as declared. The
+    check does not inspect physical units in the XMDF or rescale values.
+
+    Examples
+    --------
+    >>> validate_vector_threshold(None, vector_source='unit flow', vector_units='m^2/s')
+    'unit_discharge'
     """
     if vector_source in ("vector velocity", "velocity") and vector_units == "m/s":
         actual: VectorQuantity = "velocity"

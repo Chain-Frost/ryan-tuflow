@@ -10,10 +10,42 @@ from loguru import logger
 
 
 def reshape_h_timeseries(df: pd.DataFrame, category_type: str, file_label: str) -> pd.DataFrame:
-    """Convert H timeseries data with upstream/downstream suffixes into a long format DataFrame.
+    """Reshape upstream and downstream water levels by time and channel.
 
-    TUFLOW 1D H files typically use suffixes ".1" for upstream and ".2" for downstream.
-    Example: "ds1.1" (Upstream) and "ds1.2" (Downstream).
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Wide table with a Time column and water levels labelled with .1
+        (upstream) or .2 (downstream) suffixes.
+    category_type : str
+        Name for the channel or location identifier column.
+    file_label : str
+        Source file label used in diagnostics.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns Time, the category column, US_H and DS_H in source units.
+        The pivot drops time and location pairs missing both ends.
+        A missing opposite end for a retained pair is represented by NaN.
+
+    Raises
+    ------
+    ValueError
+        If Time is missing, no value columns are present, or no rows
+        contain columns ending in .1 or .2.
+
+    Notes
+    -----
+    Other suffixes are ignored. When multiple values share a time,
+    identifier and end, the pivot uses the first nonmissing value.
+
+    Examples
+    --------
+    >>> frame = pd.DataFrame({"Time": [0.0], "A.1": [2.0], "A.2": [1.5]})
+    >>> result = reshape_h_timeseries(frame, "Chan ID", "example")
+    >>> result.iloc[0].to_dict() == {"Time": 0.0, "Chan ID": "A", "US_H": 2.0, "DS_H": 1.5}
+    True
     """
     if "Time" not in df.columns:
         msg = "DataFrame must contain a 'Time' column before reshaping H data."
