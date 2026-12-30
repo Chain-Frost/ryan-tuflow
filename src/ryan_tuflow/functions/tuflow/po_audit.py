@@ -26,6 +26,7 @@ class AuditCriteria:
     max_probes: int = 10_000
 
     def __post_init__(self) -> None:
+        """Validate spacing, thresholds and the total probe limit."""
         values = (
             self.max_step_m,
             self.min_depth_m,
@@ -173,7 +174,41 @@ def _probe_segment(
 
 
 def prepare_section(line: LineString, criteria: AuditCriteria) -> SectionProbes:
-    """Prepare segment-aware sampling for a fixed line in a projected metre CRS."""
+    """Place midpoint probes along an oriented section and optional extensions.
+
+    Parameters
+    ----------
+    line : shapely.geometry.LineString
+        Valid, simple, open line in a projected metre CRS, with x east and
+        y north. Supply vertices in the order that defines the positive
+        left-hand normal. Only x and y coordinates are used.
+    criteria : AuditCriteria
+        Maximum step and optional extension length in metres, and the
+        total probe limit across the section and both extensions.
+
+    Returns
+    -------
+    SectionProbes
+        Probes in vertex order for the section and any extensions. Each
+        nonzero segment is divided into equal intervals no wider than the
+        maximum step. Each probe stores the midpoint and the left-hand
+        unit normal multiplied by the interval width in metres.
+
+    Raises
+    ------
+    ValueError
+        The line is unsuitable, a segment has nonfinite length or the
+        required number of probes exceeds the configured limit.
+
+    Examples
+    --------
+    >>> from shapely.geometry import LineString
+    >>> from ryan_tuflow.functions.tuflow.po_audit import AuditCriteria, prepare_section
+    >>> rules = AuditCriteria(max_step_m=2, min_depth_m=0, min_coverage=1, significant_flow_m3s=0)
+    >>> probes = prepare_section(LineString([(0, 0), (4, 0)]), rules)
+    >>> [(probe.x, probe.width_m, probe.normal_north_m) for probe in probes.section]
+    [(1.0, 2.0, 2.0), (3.0, 2.0, 2.0)]
+    """
     segments = _segments(line)
     start_x, start_y, start_e, start_n, _ = segments[0]
     end_x, end_y, end_e, end_n, end_length = segments[-1]
@@ -271,7 +306,62 @@ def sample_section(
     criteria: AuditCriteria,
     support_id: SupportLocator | None = None,
 ) -> AuditSnapshot:
-    """Screen a supplied line at one native time using left-hand sign and midpoint fluxes."""
+    """Estimate signed discharge across the observed section at one native time.
+
+    Parameters
+    ----------
+    probes : SectionProbes
+        Probes for the section and any extensions, prepared in the source
+        model's projected metre coordinates.
+    time_hours : float
+        Finite native source time in hours, on the same clock as other samples
+        used in a summary.
+    sample : VectorSampler
+        Callable receiving x and y in metres and returning east and north
+        components with coincident depth in metres, or None for missing data.
+        Negative depth and nonfinite samples also count as missing.
+    vector_units : {"m/s", "m^2/s"}
+        Velocity or unit discharge, respectively.
+    criteria : AuditCriteria
+        Depth threshold in metres. A sample contributes flow only when its
+        depth is strictly above this threshold.
+    support_id : SupportLocator or None, optional
+        Callable returning a supplying face ID or None for a probe. Face
+        counts are available only if each valid probe has an identified face.
+
+    Returns
+    -------
+    AuditSnapshot
+        Lengths in metres and observed flows in m³/s for the section and,
+        separately, its extensions. Zero flow with valid support is distinct
+        from missing flow when no probes were valid.
+
+    Raises
+    ------
+    ValueError
+        The time or vector units are invalid, the section is empty or a
+        calculated probe flux or activity overflows.
+
+    Notes
+    -----
+    Each wet midpoint contributes its normal unit discharge times interval
+    width. Velocity is converted to unit discharge by multiplying by depth.
+    Projection onto the left-hand normal makes the sign depend on vertex order.
+    Normal fluxes within 1e-12 times local vector activity are treated as zero.
+    Valid length measures coverage without extrapolating across missing probes.
+
+    Examples
+    --------
+    >>> from shapely.geometry import LineString
+    >>> from ryan_tuflow.functions.tuflow.po_audit import AuditCriteria, prepare_section, sample_section
+    >>> rules = AuditCriteria(max_step_m=1, min_depth_m=0, min_coverage=1, significant_flow_m3s=0)
+    >>> probes = prepare_section(LineString([(0, 0), (2, 0)]), rules)
+    >>> snapshot = sample_section(
+    ...     probes, time_hours=0, sample=lambda x, y: (0, 2, 3), vector_units="m/s", criteria=rules,
+    ... )
+    >>> snapshot.section.net_m3s
+    12.0
+    """
     if not isfinite(time_hours) or vector_units not in ("m/s", "m^2/s") or not probes.section:
         msg = "Audit sampling requires a finite time, supported SI vector units and prepared section probes."
         raise ValueError(msg)
@@ -302,7 +392,59 @@ def _audit_warnings(snapshots: tuple[AuditSnapshot, ...], criteria: AuditCriteri
 
 
 def summarize_section(snapshots: Iterable[AuditSnapshot], criteria: AuditCriteria) -> AuditSummary:
-    """Select the earliest adequately covered peak gross-flow observation and report observed sign changes."""
+    """Select the covered gross-flow peak and summarize observed flow directions.
+
+    Parameters
+    ----------
+    snapshots : iterable of AuditSnapshot
+        At least one observation for the same oriented section, with unique
+        finite native times in hours on a common source clock.
+    criteria : AuditCriteria
+        Minimum valid-length fraction for a snapshot to be eligible and
+        significance threshold in m³/s for normal flow.
+
+    Returns
+    -------
+    AuditSummary
+        Snapshots in chronological order, with the earliest eligible maximum
+        gross normal discharge as the representative. Positive and negative
+        times are eligible observations whose net flow exceeds the threshold
+        in the respective direction. A reversal is recorded as the pair of
+        successive significant times with opposing signs. The status is
+        unresolved if no snapshot is eligible, review_required if eligible
+        snapshots exist and any warning applies, or screened otherwise.
+
+    Raises
+    ------
+    ValueError
+        The input is empty or times are repeated or nonfinite.
+
+    Notes
+    -----
+    Gross flow sums both normal directions by magnitude. A reversal interval
+    brackets observations in the supplied record, with no interpolation of
+    reversal time. Warnings include coverage, separated wet paths, opposing
+    flow and possible off-end flow on extensions. Use this experimental
+    screening with independent hydraulic evidence.
+
+    Examples
+    --------
+    >>> from shapely.geometry import LineString
+    >>> from ryan_tuflow.functions.tuflow.po_audit import (
+    ...     AuditCriteria, prepare_section, sample_section, summarize_section,
+    ... )
+    >>> rules = AuditCriteria(max_step_m=1, min_depth_m=0, min_coverage=1, significant_flow_m3s=0.5)
+    >>> probes = prepare_section(LineString([(0, 0), (2, 0)]), rules)
+    >>> positive = sample_section(
+    ...     probes, time_hours=1, sample=lambda x, y: (0, 1, 1), vector_units="m^2/s", criteria=rules,
+    ... )
+    >>> negative = sample_section(
+    ...     probes, time_hours=2, sample=lambda x, y: (0, -1, 1), vector_units="m^2/s", criteria=rules,
+    ... )
+    >>> summary = summarize_section([negative, positive], rules)
+    >>> summary.representative.time_hours, summary.sign_change_observations
+    (1, ((1, 2),))
+    """
     ordered = tuple(sorted(snapshots, key=lambda snapshot: snapshot.time_hours))
     times = {snap.time_hours for snap in ordered}
     if not ordered or len(times) != len(ordered) or not all(map(isfinite, times)):

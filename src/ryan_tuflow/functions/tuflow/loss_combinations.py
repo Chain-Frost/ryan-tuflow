@@ -20,34 +20,56 @@ from .soil_loss_validation import validated_soil_parameters
 
 
 class MaterialWithLoss(Protocol):
-    @property
-    def material_id(self) -> int: ...
+    """Material fields required to classify configured losses."""
 
     @property
-    def initial_loss_mm(self) -> float | None: ...
+    def material_id(self) -> int:
+        """Return the material identifier."""
+        ...
 
     @property
-    def continuing_loss_mm_h(self) -> float | None: ...
+    def initial_loss_mm(self) -> float | None:
+        """Return the initial rainfall loss in mm, if supplied."""
+        ...
 
     @property
-    def fraction_impervious(self) -> float | None: ...
+    def continuing_loss_mm_h(self) -> float | None:
+        """Return the continuing rainfall loss in mm/h, if supplied."""
+        ...
 
     @property
-    def status(self) -> str: ...
+    def fraction_impervious(self) -> float | None:
+        """Return the dimensionless impervious fraction, if supplied."""
+        ...
+
+    @property
+    def status(self) -> str:
+        """Return the definition status."""
+        ...
 
 
 class SoilWithLoss(Protocol):
-    @property
-    def soil_id(self) -> int: ...
+    """Soil fields required to classify configured infiltration."""
 
     @property
-    def method(self) -> str: ...
+    def soil_id(self) -> int:
+        """Return the soil identifier."""
+        ...
 
     @property
-    def parameters(self) -> tuple[tuple[str, str], ...]: ...
+    def method(self) -> str:
+        """Return the configured soil loss method."""
+        ...
 
     @property
-    def status(self) -> str: ...
+    def parameters(self) -> tuple[tuple[str, str], ...]:
+        """Return named parameters in the configured method's units."""
+        ...
+
+    @property
+    def status(self) -> str:
+        """Return the definition status."""
+        ...
 
 
 class _RasterInfo(Protocol):
@@ -60,6 +82,8 @@ class _RasterInfo(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ObservedPair:
+    """Co-located material and soil IDs with their dimensionless cell count."""
+
     material_id: int
     soil_id: int
     cell_count: int
@@ -67,6 +91,8 @@ class ObservedPair:
 
 @dataclass(frozen=True, slots=True)
 class EffectiveLossGroup:
+    """Configuration signature, observed IDs and the sum of their cell counts."""
+
     category: Literal["no-loss", "material-only", "soil-only", "coupled"]
     signature: tuple[str, ...]
     material_ids: tuple[int, ...]
@@ -138,7 +164,52 @@ def effective_loss_signature(
     material: MaterialWithLoss,
     soil: SoilWithLoss,
 ) -> tuple[Literal["no-loss", "material-only", "soil-only", "coupled"], tuple[str, ...]]:
-    """Normalize loss-relevant properties; ignore IDs and hydraulic roughness."""
+    """Classify the loss configuration of a co-located material and soil.
+
+    Parameters
+    ----------
+    material : MaterialWithLoss
+        Defined material with finite, nonnegative initial loss in mm and
+        continuing loss in mm/h. Active soil also requires a finite,
+        dimensionless impervious fraction between 0 and 1 inclusive.
+    soil : SoilWithLoss
+        Defined soil with parameters valid for its configured method.
+
+    Returns
+    -------
+    category : {"no-loss", "material-only", "soil-only", "coupled"}
+        Which parts of the configuration can affect losses.
+    signature : tuple of str
+        Canonical fields used to compare configurations across different IDs.
+        The tuple has separate material and soil markers.
+
+    Raises
+    ------
+    UnresolvedLossCombinationError
+        A definition or required parameter is missing, unsupported or invalid.
+
+    Notes
+    -----
+    Soil method NONE and ILCL with exactly zero initial and continuing loss
+    and no additional validated parameters are treated as neutral. A nonzero
+    impervious fraction affects the material part only when soil is active.
+    The signature excludes hydraulic roughness and describes configured inputs.
+
+    Examples
+    --------
+    >>> from types import SimpleNamespace
+    >>> from ryan_tuflow.functions.tuflow.loss_combinations import effective_loss_signature
+    >>> material = SimpleNamespace(
+    ...     material_id=1, initial_loss_mm=0, continuing_loss_mm_h=0,
+    ...     fraction_impervious=0.5, status="defined",
+    ... )
+    >>> soil = SimpleNamespace(soil_id=2, method="NONE", parameters=(), status="defined")
+    >>> effective_loss_signature(material, soil)
+    ('no-loss', ('material', 'soil'))
+    >>> soil.method, soil.parameters = "ILCL", (("IL", "10"), ("CL", "1"))
+    >>> effective_loss_signature(material, soil)[0]
+    'coupled'
+    """
     soil_part = _soil_signature(soil)
     mat_part = _material_signature(material, soil_active=bool(soil_part))
     kind: Literal["no-loss", "material-only", "soil-only", "coupled"]
@@ -158,7 +229,30 @@ def group_observed_pairs(
     materials: Mapping[int, MaterialWithLoss],
     soils: Mapping[int, SoilWithLoss],
 ) -> tuple[EffectiveLossGroup, ...]:
-    """Group only provided observed cells, collapsing provably neutral dimensions."""
+    """Aggregate observed material and soil pairs by loss configuration.
+
+    Parameters
+    ----------
+    pairs : sequence of ObservedPair
+        Verified co-located pairs and positive cell counts. Counts should
+        refer to disjoint observations. Repeated pairs are summed as supplied.
+    materials : mapping of int to MaterialWithLoss
+        Definitions keyed by material ID.
+    soils : mapping of int to SoilWithLoss
+        Definitions keyed by soil ID.
+
+    Returns
+    -------
+    tuple of EffectiveLossGroup
+        Groups sorted by canonical signature, with sorted IDs and member pairs.
+        Each group totals its supplied cell counts. An empty input returns
+        an empty tuple.
+
+    Raises
+    ------
+    UnresolvedLossCombinationError
+        A count is nonpositive or an observed ID or configuration is unresolved.
+    """
     indexed: dict[tuple[str, ...], list[ObservedPair]] = defaultdict(list)
     types: dict[tuple[str, ...], Literal["no-loss", "material-only", "soil-only", "coupled"]] = {}
     for item in pairs:
@@ -201,6 +295,8 @@ class CellAssignment:
 
 @dataclass(frozen=True, slots=True)
 class AssignmentPairEvidence:
+    """Count of cells sharing both resolved IDs and their source references."""
+
     material_id: int
     soil_id: int
     material_source: str
@@ -210,6 +306,8 @@ class AssignmentPairEvidence:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedPairInventory:
+    """Sorted pair counts, assignment provenance and active and selected totals."""
+
     observed_pairs: tuple[ObservedPair, ...]
     assignment_evidence: tuple[AssignmentPairEvidence, ...]
     active_cell_count: int
@@ -239,12 +337,51 @@ def observed_pairs_from_assignments(
     *,
     rainfall_cells: Collection[int] | None = None,
 ) -> ResolvedPairInventory:
-    """Apply already-resolved assignments in source order, with last assignment winning.
+    """Count pairs after applying resolved assignments in source order.
 
-    The caller establishes domain, run context, command ordering and geometric
-    cell-centre membership. This helper does not interpret control files or
-    infer TUFLOW geometry, conditional selection, or rainfall-factor semantics.
-    Counts apply only to the supplied cell inventory.
+    Parameters
+    ----------
+    active_cells : sequence of int
+        Unique nonnegative cell IDs in the audited domain.
+    material_assignments, soil_assignments : sequence of CellAssignment
+        Assignments in resolved command order, with nonnegative IDs and
+        nonblank source references. A membership of None applies to every
+        active cell. Empty membership applies to no cells. Later assignments
+        override earlier ones for overlapping active cells.
+    rainfall_cells : collection of int or None, optional
+        Nonnegative cell IDs defining a verified rainfall footprint. Counts
+        use its intersection with the active domain. None uses all active cells.
+
+    Returns
+    -------
+    ResolvedPairInventory
+        Counts sorted by material and soil ID, with a separate count for
+        each pair of assignment sources and totals before and after filtering.
+
+    Raises
+    ------
+    UnresolvedLossCombinationError
+        Cell IDs or assignment inputs are invalid, or any active cell lacks
+        a material or soil assignment, including outside the rainfall footprint.
+
+    Notes
+    -----
+    The caller establishes the domain, run context, command order and
+    cell-centre membership before invoking this function.
+
+    Examples
+    --------
+    >>> from ryan_tuflow.functions.tuflow.loss_combinations import CellAssignment, observed_pairs_from_assignments
+    >>> inventory = observed_pairs_from_assignments(
+    ...     [1, 2],
+    ...     [CellAssignment(4, "base.tgc:1"), CellAssignment(5, "site.tgc:3", (2,))],
+    ...     [CellAssignment(7, "soils.tgc:1")],
+    ...     rainfall_cells={2, 9},
+    ... )
+    >>> inventory.observed_pairs
+    (ObservedPair(material_id=5, soil_id=7, cell_count=1),)
+    >>> inventory.assignment_evidence[0].material_source
+    'site.tgc:3'
     """
     cells = set(active_cells)
     if len(cells) != len(active_cells) or any(cell < 0 for cell in cells):
@@ -276,12 +413,37 @@ def observed_pairs_from_check_grids(
     active_mask_grid: Path | None = None,
     rainfall_footprint_grid: Path | None = None,
 ) -> tuple[ObservedPair, ...]:
-    """Stream aligned check-grid cell pairs, not GIS polygon combinations.
+    """Count co-located material and soil IDs in aligned raster check grids.
 
-    The caller must verify the grids belong to the audited run; the function
-    only proves aligned raster co-location. No implicit model/grid discovery.
-    With an explicit active mask, a missing material/soil assignment inside an
-    active cell is a fatal error rather than a silently excluded cell.
+    Parameters
+    ----------
+    material_grid, soil_grid : pathlib.Path
+        Single-band check grids for the same verified run, with identical CRS,
+        transform and shape. Counted IDs must be finite nonnegative integers.
+    active_mask_grid : pathlib.Path or None, optional
+        Aligned single-band grid. Finite nonzero unmasked cells are active.
+        Without it, selection uses cells where both assignment grids are unmasked.
+    rainfall_footprint_grid : pathlib.Path or None, optional
+        Aligned single-band binary footprint restricted to the explicit active
+        mask. Within active cells, 1 retains the pair and 0 excludes it.
+
+    Returns
+    -------
+    tuple of ObservedPair
+        Selected cell counts ordered by material ID, then soil ID.
+
+    Raises
+    ------
+    UnresolvedLossCombinationError
+        The grids are incompatible, a required CRS or mask is missing, active
+        mask values are nonfinite, or selected IDs are invalid. All explicitly
+        active cells require unmasked assignments and valid binary footprint
+        values when a footprint is supplied.
+
+    Notes
+    -----
+    Counts use raster cell co-location. The caller establishes run provenance,
+    and each count weights every selected cell equally.
     """
     import numpy as np
     import rasterio
@@ -362,16 +524,35 @@ def _add_raster_pairs(counts: Counter[tuple[int, int]], left: object, right: obj
 
 
 def observed_pairs_from_grd_check(path: Path, *, layer: str | None = None) -> tuple[ObservedPair, ...]:
-    """Read the actual TUFLOW ``_grd_check`` cell attributes, without GIS intersection.
+    """Count material and soil pairs from TUFLOW grid-check cell attributes.
 
-    The TUFLOW check file contains one feature per grid cell, ``Material``,
-    ``Code`` and (if soil infiltration was selected) ``Soil_ID`` or the single-
-    layer TUFLOW 2026.3 ``Soil_ID_L1``. Only Code=1 is counted. Without a soil
-    field, -1 denotes an absent assignment, not verified neutral infiltration.
-    Multilayer or competing soil fields are not interpreted.
+    Parameters
+    ----------
+    path : pathlib.Path
+        TUFLOW ``_grd_check`` Shapefile or GeoPackage. Each feature represents
+        one cell with ``Material`` and ``Code`` fields. The optional soil field
+        is ``Soil_ID`` or the single-layer TUFLOW 2026.3 ``Soil_ID_L1``.
+    layer : str or None, optional
+        Explicit layer name. For a GeoPackage, None selects a unique layer
+        with a recognized grid-check suffix, or the sole layer in the file.
 
-    The caller is responsible for matching the check file to the run and
-    verifying whether its domain/SGS/Quadtree representation is complete.
+    Returns
+    -------
+    tuple of ObservedPair
+        Counts for Code 1, sorted by material and soil ID. Code -1 is ignored.
+        A soil ID of -1 in the output marks an absent soil field whose
+        infiltration configuration still needs verification.
+
+    Raises
+    ------
+    UnresolvedLossCombinationError
+        The format, layer, required fields, active-cell codes or IDs cannot
+        be resolved, or multiple or unsupported soil layers are present.
+
+    Notes
+    -----
+    Counts use the attributes of each cell feature. The caller verifies run
+    identity and the completeness of its domain, SGS or Quadtree representation.
     """
     import fiona
 

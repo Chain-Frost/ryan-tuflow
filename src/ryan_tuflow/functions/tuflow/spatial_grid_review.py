@@ -510,12 +510,72 @@ def review_spatial_grids(
     wet: WetReview | None = None,
     terrain: TerrainReview | None = None,
 ) -> int:
-    """Publish selected spatial diagnostics to a new directory and return finding count.
+    """Publish spatial diagnostics for anomaly, wet-area or terrain review.
 
-    All grids must be exactly aligned in one projected CRS. The workflow loads
-    full rasters for global connectivity. Findings rank by mapped area and
-    represent locations for engineering review. See the hydraulic trials note
-    for input preparation, support rules and band definitions.
+    Parameters
+    ----------
+    destination : pathlib.Path
+        New output directory with an existing parent. On success it contains
+        ``findings.gpkg``, ``spatial.tif`` and an ``evidence.json`` receipt.
+    anomalies : AnomalyReview or None, optional
+        Aligned review rasters with a common anomaly mode, limit and units.
+        For repeated observations, supply one finite nonnegative time per
+        raster in strictly increasing order and a common time unit. Persistence
+        requires complete evaluated support and enough flags to meet the
+        specified occurrence minimum, which defaults to all supplied times.
+    wet : WetReview or None, optional
+        Nonnegative depth raster, finite nonnegative threshold in depth units
+        and aligned reference mask using 1 for seeds, 0 for non-seeds and
+        NoData for unknown. A wet cell has depth strictly above the threshold.
+        At least one seed must be wet.
+    terrain : TerrainReview or None, optional
+        Elevation raster and finite nonnegative crest threshold in its
+        vertical units. For each supported axis, compare a cell to the
+        higher of its two opposing neighbours. A positive rise must strictly
+        exceed the threshold on at least one axis to be flagged.
+
+    Returns
+    -------
+    int
+        Number of grouped findings across the supplied review passes.
+        Findings rank by descending cell count, then by kind and group ID.
+        Areas are derived from projected cell geometry in m².
+
+    Raises
+    ------
+    ValueError
+        No review is selected, a source is reused, or grids, settings or
+        source values are incompatible with the selected review.
+    FileExistsError
+        The destination already exists.
+
+    Notes
+    -----
+    Grids must match exactly in CRS, shape and transform. The workflow loads
+    entire grids and uses four-neighbour connectivity. Wet connectivity can
+    remain uncertain where missing support or the domain boundary could
+    conceal a route to a reference seed. Findings identify locations for
+    engineering review. The receipt records source paths and settings.
+
+    Examples
+    --------
+    >>> from pathlib import Path
+    >>> from tempfile import TemporaryDirectory
+    >>> import numpy as np
+    >>> import rasterio
+    >>> from affine import Affine
+    >>> from ryan_tuflow.functions.tuflow.spatial_grid_review import TerrainReview, review_spatial_grids
+    >>> with TemporaryDirectory() as directory:
+    ...     terrain_path = Path(directory) / "crest.tif"
+    ...     output = Path(directory) / "review"
+    ...     with rasterio.open(
+    ...         terrain_path, "w", driver="GTiff", width=3, height=1, count=1,
+    ...         dtype="float64", crs="EPSG:28350", transform=Affine(10, 0, 500000, 0, -10, 7000000),
+    ...     ) as target:
+    ...         target.write(np.array([[10., 13., 10.]]), 1)
+    ...     count = review_spatial_grids(output, terrain=TerrainReview(terrain_path, "m", 2))
+    ...     print(count)
+    1
     """
     paths = _source_paths(anomalies, wet, terrain)
     with staged_new_output(destination) as folder, rasterio.open(paths[0]) as baseline:

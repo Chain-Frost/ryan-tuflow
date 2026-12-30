@@ -59,12 +59,14 @@ markers = [
 ]
 
 [tool.scientific-docstrings]
-minimum-contracts = 71
-minimum-examples = 14
+minimum-contracts = 80
+minimum-examples = 20
 modules = [
   "ryan_tuflow.functions.tuflow.grid_review",
   "ryan_tuflow.functions.tuflow.hourly_dt_hotspots",
+  "ryan_tuflow.functions.tuflow.loss_combinations",
   "ryan_tuflow.functions.tuflow.peak_membership",
+  "ryan_tuflow.functions.tuflow.po_audit",
   "ryan_tuflow.functions.tuflow.po_placement",
   "ryan_tuflow.functions.tuflow.po_section_trials",
   "ryan_tuflow.functions.tuflow.po_timeseries_checks",
@@ -72,6 +74,7 @@ modules = [
   "ryan_tuflow.functions.tuflow.population_review",
   "ryan_tuflow.functions.tuflow.sample_validity",
   "ryan_tuflow.functions.tuflow.soil_loss_validation",
+  "ryan_tuflow.functions.tuflow.spatial_grid_review",
   "ryan_tuflow.functions.tuflow.xmdf_hotspots",
   "ryan_tuflow.processors.tuflow.reporting_location_helpers",
   "ryan_tuflow.processors.tuflow.timeseries_helpers",
