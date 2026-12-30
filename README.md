@@ -1,22 +1,46 @@
-# ryan-tuflow
+# Ryan TUFLOW
 
-Discovery and processing of TUFLOW results, model inspection, reporting and caches.
+Use Ryan TUFLOW to inspect model inputs, identify runs from result filenames and process
+simulation outputs in Python. For batch execution and ready-made reports, use the
+[Ryan Tools runner and scripts](https://github.com/Chain-Frost/ryan-tools/tree/main/ryan-scripts/TUFLOW-python).
 
-[Install](#install-from-pypi) · [Example](#inspect-tuflow-model-settings) ·
-[Extras](#optional-features) · [Offline install](#install-offline) ·
-[Validation and related projects](#validation-and-related-projects)
+| Input | Start here |
+| --- | --- |
+| Result filename | [Identify the event, duration and temporal pattern](#identify-a-run-from-its-filename) |
+| TCF and included control files | [Inspect SGS and Quadtree declarations](#inspect-tuflow-model-settings) |
+| Tables from multiple simulations | [Result types and processors](docs/PROCESSORS.md) |
+| Hourly GeoTIFFs or XMDF data | [Locate small timesteps](#hpc-timestep-hotspot-analysis) |
 
 ## Install from PyPI
 
-Use Python 3.11 or later. The CI runtime matrix covers Python 3.11, 3.13 and 3.15.
+Use Python 3.11 or later. The first example uses the base package.
 
 ```console
 python -m pip install ryan-tuflow
 ```
 
-See [ryan-tuflow on PyPI](https://pypi.org/project/ryan-tuflow/) for release files and metadata.
+[Optional features](#optional-features) · [Offline installation](#install-offline) ·
+[PyPI releases](https://pypi.org/project/ryan-tuflow/) · [Validation](#validation-and-related-projects)
+
+## Identify a run from its filename
+
+This example reads the name alone. You can run it without a model or a results directory.
+
+```python
+from pathlib import Path
+
+from ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser
+
+run = TuflowStringParser(Path("M11_01p_00120m_TP01_1d_Q.csv"))
+print(run.data_type, run.aep, run.duration, run.tp)
+```
+
+The output is `Q 01p 00120m TP01`. These are the tokens in the filename.
+Confirm the naming convention against the model before treating them as event metadata.
 
 ## Inspect TUFLOW model settings
+
+Run this beside your control file, replacing `model.tcf` with its filename.
 
 ```python
 from pathlib import Path
@@ -26,6 +50,9 @@ from ryan_tuflow.functions.tuflow.model_features import inspect_model_features
 features = inspect_model_features(Path("model.tcf"))
 print(features.sgs, features.target_distance, features.quadtree)
 ```
+
+For example, `SGS == ON` and `SGS Sample Target Distance == 1.5` give
+`ON` and `1.5 (model distance units; explicit)` for the first two values.
 
 This read-only inspection reports literal SGS and Quadtree settings from a
 TCF and its plain `Read File` includes. The target distance is in the model's
