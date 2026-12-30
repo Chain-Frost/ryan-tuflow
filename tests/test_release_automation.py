@@ -127,7 +127,7 @@ def test_restore_ci_calendar_wheel(tmp_path: Path, version: str) -> None:
         assert release_candidate.stage_wheel(tmp_path, _CANDIDATE, data, digest, stamped=True)[0] == version
         assert version in project.read_text(encoding="utf-8")
     else:
-        with pytest.raises(ValueError, match=r"invalid CI calendar wheel|day is out of range|must advance source"):
+        with pytest.raises(ValueError, match=r"invalid CI calendar wheel|must advance source"):
             release_candidate.stage_wheel(tmp_path, _CANDIDATE, data, digest, stamped=True)
         assert not (tmp_path / "dist").exists()
 

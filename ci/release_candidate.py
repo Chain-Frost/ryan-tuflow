@@ -257,7 +257,11 @@ def stage_wheel(
             raise ValueError(message)
         version = match[1]
         year, month, day, _ = calendar_parts(version)
-        date(year, month, day)
+        try:
+            date(year, month, day)
+        except ValueError as exc:
+            message = "invalid CI calendar wheel date"
+            raise ValueError(message) from exc
         require(calendar_parts(version) > calendar_parts(str(project["version"])), "CI version must advance source")
         command = [sys.executable, "-I", "ci/auto_release.py", "--restore", version]
         subprocess.run(command, cwd=root, check=True)  # noqa: S603 - fixed script and validated calendar version
