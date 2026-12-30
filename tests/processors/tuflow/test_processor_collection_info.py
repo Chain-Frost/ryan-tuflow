@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pandas as pd
+import pytest
 
 from ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection
 
@@ -62,6 +63,40 @@ class TestProcessorCollectionInfo:
 
         # Proc 3 is empty
         assert proc3.df.empty
+
+    def test_compaction_keeps_surviving_id_and_reserves_known_ids(self):
+        collection = ProcessorCollection()
+        selected = MagicMock()
+        selected.df = pd.DataFrame({"source_id": pd.Series([2], dtype="Int32"), "data": [20]})
+        selected.build_basic_info_payload.return_value = {"file": "selected.csv"}
+        added = MagicMock()
+        added.df = pd.DataFrame({"file": ["added.csv"], "data": [30]})
+        added.build_basic_info_payload.return_value = {"file": "added.csv"}
+        collection.processors = [selected, added]
+        collection.basic_info_lookup = pd.DataFrame(
+            {"source_id": pd.Series([0, 1, 2], dtype="Int32"), "file": ["other1.csv", "other2.csv", "selected.csv"]}
+        )
+
+        lookup = collection.compact_basic_info_columns(columns=["file"], id_column="source_id")
+        assert lookup.set_index("source_id")["file"].to_dict() == {2: "selected.csv", 3: "added.csv"}
+        assert selected.df["source_id"].tolist() == [2]
+        assert added.df["source_id"].tolist() == [3]
+        assert "file" not in added.df
+
+    def test_compaction_rejects_duplicate_existing_source_ids(self):
+        collection = ProcessorCollection()
+        first = MagicMock()
+        first.df = pd.DataFrame({"processor_id": [2], "data": [10]})
+        second = MagicMock()
+        second.df = pd.DataFrame({"processor_id": [2], "data": [20]})
+        collection.processors = [first, second]
+
+        with pytest.raises(ValueError, match="Different processors share a compact source ID"):
+            collection.compact_basic_info_columns()
+
+        assert collection.basic_info_lookup is None
+        assert first.df.to_dict("list") == {"processor_id": [2], "data": [10]}
+        assert second.df.to_dict("list") == {"processor_id": [2], "data": [20]}
 
     def test_attach_basic_info(self):
         pc = ProcessorCollection()
