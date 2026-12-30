@@ -110,3 +110,21 @@ class TestReporting:
         assert "=== R1 ===" in text
         assert "AEPs: ['A1']" in text
         assert not table.empty
+
+    @pytest.mark.filterwarnings("error:The default of observed=False is deprecated:FutureWarning")
+    def test_summarize_for_cli_reports_only_observed_categories(self) -> None:
+        df = pd.DataFrame(
+            {
+                "trim_run_code": pd.Categorical(["R1"] * 10, categories=["R1", "Unused"]),
+                "Duration": pd.Categorical(["D1"] * 10, categories=["D1", "D2"]),
+                "AEP": pd.Categorical(["A1"] * 10, categories=["A1", "A2"]),
+                "TP": tlf_missing_runs.EXPECTED_TPS,
+            }
+        )
+
+        text, table = tlf_missing_runs.summarize_for_cli(df)
+
+        assert "=== R1 ===" in text
+        assert "AEPs: ['A1']" in text
+        assert "Durations: ['D1']" in text
+        assert set(table["trim_run_code"]) == {"R1"}
