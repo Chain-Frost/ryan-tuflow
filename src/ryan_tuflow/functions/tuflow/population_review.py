@@ -23,6 +23,7 @@ class PeakKey:
     quantity: str
 
     def __post_init__(self) -> None:
+        """Require nonblank keys without surrounding whitespace."""
         for label in (self.run, self.location, self.quantity):
             if not label or label.strip() != label:
                 msg = "Expected nonblank run, location and quantity"
@@ -89,7 +90,26 @@ class PopulationPlan:
 
 
 def attempt_problem(attempt: Attempt | None) -> str | None:
-    """Return the blocking reason for a selected launch or None for verified completion."""
+    """Check the identity and completion evidence of a launch.
+
+    Parameters
+    ----------
+    attempt : Attempt or None
+        Selected launch from the frozen history, or None if no launch exists.
+        Completion requires an integer zero exit code and a readable log with
+        a case-insensitive run-name match and a stable finish marker.
+
+    Returns
+    -------
+    str or None
+        First blocking reason, or None if the launch meets the evidence checks.
+
+    Examples
+    --------
+    >>> from ryan_tuflow.functions.tuflow.population_review import attempt_problem
+    >>> attempt_problem(None)
+    'No attempt'
+    """
     if attempt is None:
         return "No attempt"
     if type(attempt.exit_code) is not int or attempt.exit_code != 0:
@@ -143,10 +163,35 @@ def _check_result(
 
 
 def population_table(plan: PopulationPlan, peaks: DataFrame) -> DataFrame:
-    """Retain every expected and unexpected key, including an entirely missing cohort.
+    """Reconcile raw peak rows with the required population and launch evidence.
 
-    Supply the raw aggregate and a complete launch ledger for the same scope.
-    This checks file identity against archived receipts, not hydraulic fitness.
+    Parameters
+    ----------
+    plan : PopulationPlan
+        Nonempty required schedule, complete launch ledger and independently
+        retained result receipts for the same scope. The highest launch
+        sequence per run supplies the completion evidence. Receipts identify
+        the producing attempt, result path and expected SHA-256 digest.
+    peaks : pandas.DataFrame
+        Raw observations before filtering or aggregation across runs. A
+        nonempty frame requires unique columns internalName, Location, Type,
+        path and AbsMax. AbsMax must be a finite nonnegative real peak magnitude.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Ledger retaining expected keys, unexpected keys and duplicate rows.
+        Missing results have placeholders and unplanned launches have their
+        own rows. The ledger reports attempt and producer references, log,
+        exit code, result locator and digests, with a review_status of Matched
+        or Hold and the hold reasons. Matched records meet population and
+        file identity checks.
+
+    Raises
+    ------
+    ValueError
+        If the required keys or launch identities are ambiguous, receipt
+        paths repeat, or the raw peak schema or key labels are invalid.
     """
     selected = plan.latest()
     problems = {run: attempt_problem(attempt) for run, attempt in selected.items()}
@@ -209,7 +254,26 @@ def population_table(plan: PopulationPlan, peaks: DataFrame) -> DataFrame:
 
 
 def require_population(plan: PopulationPlan, peaks: DataFrame) -> None:
-    """Prevent publication on any exception. Use population_table for the full ledger."""
+    """Require every peak and launch to satisfy the population review.
+
+    Parameters
+    ----------
+    plan : PopulationPlan
+        Required peak schedule, launch ledger and archived result receipts.
+    peaks : pandas.DataFrame
+        Raw peak observations accepted by population_table.
+
+    Raises
+    ------
+    ValueError
+        If the schedule or evidence is invalid or the ledger contains Hold
+        rows. In the latter case the message gives their count and first
+        affected run and reason.
+
+    See Also
+    --------
+    population_table : Build the complete population and evidence ledger.
+    """
     checks = population_table(plan, peaks)
     held = checks.loc[checks["review_status"].eq("Hold")]
     if not held.empty:
@@ -227,12 +291,47 @@ def event_order_table(
     duration_min: int,
     unit: str,
 ) -> DataFrame:
-    """Screen adjacent AbsMax values in one independently scheduled design cohort.
+    """Screen adjacent design events within a verified population.
 
-    Supply one run per percent AEP for a single scenario, duration, location,
-    quantity, variant and selection rule. Run names are opaque. Do not mix EY,
-    ARI or individual temporal patterns with adopted design events. A reversal
-    warrants investigation and never changes the original peak.
+    Parameters
+    ----------
+    plan : PopulationPlan
+        Plan requiring one row per run for a common location and quantity.
+        Supply a single scenario, duration, variant and peak selection rule
+        across the cohort.
+    peaks : pandas.DataFrame
+        Matched raw AbsMax observations in a common quantity and unit.
+    aep_percent : mapping of str to float
+        One distinct annual exceedance probability per planned run,
+        expressed as a percentage in (0, 100]. At least two runs are required.
+        Run IDs are opaque and the probabilities are supplied independently.
+    scenario : str
+        Nonblank scenario label for the common cohort.
+    duration_min : int
+        Positive integer design duration in minutes.
+    unit : str
+        Nonblank source unit for the peak magnitudes and their differences.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per adjacent pair sorted from more frequent to rarer events.
+        The signed difference is the rarer peak minus the more frequent peak.
+        Labels Reversal, Tie and Increase correspond to negative, zero and
+        positive differences, respectively. A reversal flags an event pair
+        for review and preserves the source peaks.
+
+    Raises
+    ------
+    ValueError
+        If the cohort, duration, labels or probabilities are invalid or the
+        population evidence check blocks any observation.
+
+    Notes
+    -----
+    Use adopted design events with comparable probabilities and consistent
+    selection criteria. EY, ARI and individual temporal patterns require
+    separate treatment.
     """
     if not scenario.strip() or not unit.strip() or type(duration_min) is not int or duration_min <= 0:
         msg = "Supply scenario, unit and positive integer duration in minutes"
