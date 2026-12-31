@@ -101,5 +101,93 @@
         ]
       }
     }
+  },
+  {
+    "id": "tuflow.result_type",
+    "module": "ryan_tuflow.classes.suffixes_and_dtypes",
+    "function": "SuffixesConfig",
+    "scope": "recipe",
+    "title": "Find the TUFLOW processor, output schema and expected units for a result filename",
+    "keywords": [
+      "TUFLOW processor registry",
+      "result suffix",
+      "supported TUFLOW result types",
+      "output columns",
+      "expected column units",
+      "measurement type",
+      "CSV results schema"
+    ],
+    "inputs": {
+      "filename": "A local result basename using a registered suffix, such as Run_PO.csv. Exact suffix spelling matters."
+    },
+    "result": {
+      "data_type": "Package result code, or None for an unregistered suffix.",
+      "definition": "DataTypeDefinition from the packaged registry. It includes the processor class name, registered suffixes, output column dtypes and expected units.",
+      "expected_unit": "Expected schema unit for a column. Mixed columns such as PO Value need the row's exact Type. An unknown column or Type returns None."
+    },
+    "limits": "This lookup requires no result file. A recognized suffix identifies a processor schema only. Verify the source format and processor outcome before using values. Registry units express SI/model-hour expectations and cannot supply missing source units. Some processors need separately provisioned optional readers.",
+    "example": "from ryan_tuflow.classes.suffixes_and_dtypes import SuffixesConfig\n\nregistry = SuffixesConfig.get_instance()\nassert registry.get_data_type_for_suffix(\"Run_PO.csv\") == \"PO\"\nassert registry.get_data_type_for_suffix(\"Run.unknown\") is None\ndefinition = registry.get_definition_for_data_type(\"PO\")\nassert definition is not None\nassert definition.processor == \"POProcessor\"\nassert definition.output_columns[\"Value\"] == \"float\"\nassert definition.expected_unit(\"Time\") == \"h\"\nassert definition.expected_unit(\"Value\", measurement=\"Flow\") == \"m³/s\"\nassert definition.expected_unit(\"Value\", measurement=\"V\") == \"m/s\"\nassert definition.expected_unit(\"Value\", measurement=\"unrecognised\") is None\nassert definition.expected_unit(\"Value\") is None\n",
+    "expected": "Run_PO.csv maps to POProcessor. Time expects h, Flow Value expects m³/s and V Value expects m/s. Unknown suffixes and unresolved measurement units return None.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Live packaged suffix and schema lookups. Expected units for fixed and mixed columns are unit declarations for the schema.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/docs/PROCESSORS.md#register-the-format",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/src/ryan_tuflow/classes/suffixes_and_dtypes.py",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/tests/classes/test_tuflow_unit_metadata.py"
+        ]
+      }
+    }
+  },
+  {
+    "id": "tuflow.load_result_units",
+    "module": "ryan_tuflow.processors.tuflow.base_processor",
+    "function": "BaseProcessor",
+    "scope": "recipe",
+    "title": "Read TUFLOW PO time series and check source units before combining selected locations",
+    "keywords": [
+      "TUFLOW PO time series",
+      "load existing TUFLOW results",
+      "source units",
+      "expected vs observed units",
+      "plot output mixed measurements",
+      "select PO locations",
+      "unit declarations"
+    ],
+    "inputs": {
+      "path": "Existing local CSV with registered _PO.csv suffix.",
+      "entity_filter": "Optional collection of exact PO location names to retain during processing."
+    },
+    "result": {
+      "source_column_units": "Original declared unit spellings for fixed columns, such as Time.",
+      "source_measurement_units": "Original declared unit spellings keyed by exact Type for mixed Value columns. A missing declaration remains unknown.",
+      "po_combine": "Long-form rows retain Location, Time, Type and Value for inspection with their source's measurement unit.",
+      "processed": "Check processed before using the DataFrame. Invalid or incompatible input clears the DataFrame."
+    },
+    "limits": "The CSV reader accepts equivalent unit spellings and rejects incompatible declarations, including different scales. Values are never rescaled. Bare headers leave source units unknown. Expected units are the schema expectations. Source files must be complete and trusted.",
+    "example": "from pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom ryan_tuflow.processors.tuflow.base_processor import BaseProcessor\nfrom ryan_tuflow.processors.tuflow.other_processors.POProcessor import POProcessor\nfrom ryan_tuflow.processors.tuflow.processor_collection import ProcessorCollection\n\nwith TemporaryDirectory() as directory:\n    root = Path(directory)\n    path = root / \"Demo_01.0p_0060m_TP01_PO.csv\"\n    path.write_text(\n        \"Index,Time (hour),Flow (m3/s),Water Level\\n\"\n        \"Index,Time,Outlet,Gauge\\n\"\n        \"Index,0,0,12\\nIndex,1,6,13\\n\",\n        encoding=\"utf-8\",\n    )\n    source = BaseProcessor.from_file(path, entity_filter=[\"Outlet\", \"Gauge\"])\n    assert isinstance(source, POProcessor)\n    source.process()\n    assert source.processed\n    assert source.source_column_units == {\"Time\": \"hour\"}\n    assert source.source_measurement_units == {\"Flow\": \"m3/s\"}\n    assert source.expected_unit(\"Value\", measurement=\"Flow\") == \"m³/s\"\n    assert source.expected_unit(\"Value\", measurement=\"Water Level\") == \"m\"\n    assert source.source_measurement_units.get(\"Water Level\") is None\n    collection = ProcessorCollection()\n    collection.add_processor(source)\n    frame = collection.po_combine()\n    flow = frame.loc[frame[\"Type\"] == \"Flow\"].sort_values(\"Time\")\n    assert flow[\"Location\"].tolist() == [\"Outlet\", \"Outlet\"]\n    assert flow[\"Time\"].tolist() == [0.0, 1.0]\n    assert flow[\"Value\"].tolist() == [0.0, 6.0]\n    assert source.resolved_file_path == path.absolute()\n",
+    "expected": "The two Outlet flow values remain 0 and 6 in the declared m3/s at 0 and 1 h. The Water Level series expects m and has no source declaration.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Registry-backed processor selection, PO CSV loading and independent source versus schema unit evidence.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/src/ryan_tuflow/processors/tuflow/other_processors/POProcessor.py",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/docs/PROCESSORS.md#source-declarations"
+        ]
+      },
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic PO CSV fixtures cover unchanged values and equivalent spellings under collection combination, unknown source units and incompatible declarations.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/618b72c754e302dd077749d5be2bce6b571c932a/tests/processors/tuflow/test_csv_unit_declarations.py"
+        ]
+      }
+    }
   }
 ]
