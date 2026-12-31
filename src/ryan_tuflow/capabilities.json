@@ -24,5 +24,82 @@
     "expected": "Q 01p 00120m TP01",
     "requires": [],
     "native": false
+  },
+  {
+    "id": "tuflow.read_pomm_peak",
+    "module": "ryan_tuflow.processors.tuflow",
+    "function": "POMMProcessor",
+    "title": "Read signed and absolute peak discharge from TUFLOW POMM results",
+    "keywords": [
+      "TUFLOW POMM peak discharge",
+      "signed peak flow",
+      "TUFLOW plot output maximums",
+      "reverse flow",
+      "POMM extrema"
+    ],
+    "inputs": {
+      "file_path": "Local TUFLOW plot output maximums CSV with the registered _POMM.csv suffix."
+    },
+    "result": {
+      "SignedAbsMax": "Signed extremum with the largest magnitude, in source measurement units. Expected SI schema for Flow is m³/s.",
+      "AbsMax": "Nonnegative magnitude of the same extremum, in source measurement units.",
+      "Tmax, Tmin": "Times of the supplied maximum and minimum in model hours.",
+      "provenance": "Each processor retains its source path and distinguishes expected schema units from any source declarations."
+    },
+    "limits": "Consumes saved extrema. Verify quantity, source units, sign convention and simulation completion before use. An extrema table cannot establish coincident values at another location.",
+    "example": "from pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom ryan_tuflow.processors.tuflow import POMMProcessor\n\nrun = \"Demo_01p_0060m_TP01\"\nwith TemporaryDirectory() as directory:\n    root = Path(directory)\n    source = root / f\"{run}_POMM.csv\"\n    source.write_text(\n        f\"{run},Location,Flow\\n\"\n        \",Time,Outlet\\n\"\n        \",Maximum (Extracted from Time Series),2\\n\"\n        \",Time of Maximum,0.25\\n\"\n        \",Minimum (Extracted From Time Series),-6\\n\"\n        \",Time of Minimum,0.75\\n\",\n        encoding=\"utf-8\",\n    )\n    processor = POMMProcessor(file_path=source)\n    processor.process()\n    assert processor.processed\n    assert processor.resolved_file_path.samefile(source)\n    assert processor.expected_unit(\"Max\", measurement=\"Flow\") == \"m³/s\"\n    assert processor.source_measurement_units == {}\n    row = processor.df.iloc[0]\n    assert row[\"Location\"] == \"Outlet\"\n    assert row[\"SignedAbsMax\"] == -6.0\n    assert row[\"AbsMax\"] == 6.0\n    assert row[\"Tmin\"] == 0.75\n    print(\"Signed peak -6 m³/s, magnitude 6 m³/s at 0.75 model h (synthetic SI).\")\n",
+    "expected": "Signed peak -6 m³/s, magnitude 6 m³/s at 0.75 model h for the synthetic SI input. The undeclared source unit remains unknown. The registry supplies the expected SI unit.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "numerical_regression": {
+        "status": "supported",
+        "scope": "Synthetic saved extrema preserve a reverse-flow sign and time. The installed regression also checks valid zero and unusable extrema.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/caf271d8f5ba00b87a3f17a3aa55e28a355594af/tests/processors/tuflow/test_load_results.py",
+          "https://github.com/Chain-Frost/ryan-tools/blob/94adc76fa1f62280e968d175aff386b0f7576cdf/tests/orchestrators/tuflow/test_fixture_report_invariants_228_236.py"
+        ]
+      }
+    }
+  },
+  {
+    "id": "tuflow.review_peak_population",
+    "module": "ryan_tuflow.functions.tuflow.population_review",
+    "function": "population_table",
+    "title": "Hold failed TUFLOW runs and stale results before peak aggregation",
+    "keywords": [
+      "exclude failed TUFLOW runs from peak population",
+      "failed run",
+      "missing simulations",
+      "stale output",
+      "TUFLOW retry",
+      "peak review",
+      "completion evidence",
+      "failed-run handling"
+    ],
+    "inputs": {
+      "plan": "PopulationPlan specifying an independent required run/location/quantity schedule, complete ordered launch history, TLF log paths, exit codes and original result receipts.",
+      "peaks": "Unaggregated pandas rows with internalName, Location, Type, path and AbsMax. Peak magnitudes use the source measurement units and must be finite and nonnegative."
+    },
+    "result": {
+      "review_status": "Matched or Hold per expected or observed row. Missing results and unplanned launches remain visible.",
+      "reason": "Reasons such as Failed or unverified exit and Missing or stale attempt link.",
+      "evidence": "Selected attempt, result producer, exit code, log path, result locator and receipt/current digests."
+    },
+    "limits": "Review requires a trusted complete plan and original receipts. The latest attempt controls eligibility even when an older result remains. A valid zero magnitude is usable. Use require_population to stop aggregation on any hold.",
+    "example": "from hashlib import sha256\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nimport pandas as pd\n\nfrom ryan_tuflow.functions.tuflow.population_review import (\n    Attempt,\n    PeakKey,\n    PopulationPlan,\n    Receipt,\n    population_table,\n    require_population,\n)\n\nrun = \"Demo_01p_0060m_TP01\"\nwith TemporaryDirectory() as directory:\n    root = Path(directory)\n    retry = root / \"retry\"\n    retry.mkdir()\n    first_log, retry_log = root / f\"{run}.tlf\", retry / f\"{run}.tlf\"\n    first_log.write_text(\"Simulation FINISHED\\n\", encoding=\"utf-8\")\n    retry_log.write_text(\"ERROR: simulation stopped\\n\", encoding=\"utf-8\")\n    path = root / f\"{run}_POMM.csv\"\n    path.write_bytes(b\"synthetic retained result\")\n    receipt = Receipt(\"first\", path, sha256(path.read_bytes()).hexdigest())\n    first = Attempt(run, \"first\", 1, first_log, 0)\n    failed = Attempt(run, \"retry\", 2, retry_log, 1)\n    key = PeakKey(run, \"Outlet\", \"Flow\")\n    raw = pd.DataFrame([\n        {\"internalName\": run, \"Location\": \"Outlet\", \"Type\": \"Flow\", \"path\": path, \"AbsMax\": 0.0}\n    ])\n    require_population(PopulationPlan(\"original\", (key,), (first,), (receipt,)), raw)\n    plan = PopulationPlan(\"after retry\", (key,), (first, failed), (receipt,))\n    (row,) = population_table(plan, raw).to_dict(\"records\")\n    assert row[\"attempt_ref\"] == \"retry\"\n    assert row[\"producer\"] == \"first\"\n    assert row[\"exit_code\"] == 1\n    assert row[\"review_status\"] == \"Hold\"\n    assert row[\"reason\"] == \"Failed or unverified exit; Missing or stale attempt link\"\n    try:\n        require_population(plan, raw)\n    except ValueError as error:\n        assert \"Population hold\" in str(error)\n    else:\n        raise AssertionError(\"The failed retry must stop aggregation\")\n    print(f\"{row['review_status']}: {row['reason']}\")\n",
+    "expected": "Hold: Failed or unverified exit; Missing or stale attempt link. The old result remains attributable to the first attempt. The population gate raises Population hold.",
+    "requires": [],
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "Completion and result identity checks use the frozen launch ledger, stable TLF finish marker and original result receipt. The consumer regression covers zero and stale outputs, hash mismatch and refusal before report export.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/caf271d8f5ba00b87a3f17a3aa55e28a355594af/src/ryan_tuflow/functions/tuflow/population_review.py",
+          "https://github.com/Chain-Frost/ryan-tools/blob/94adc76fa1f62280e968d175aff386b0f7576cdf/tests/functions/test_delivery_review.py"
+        ]
+      }
+    }
   }
 ]
