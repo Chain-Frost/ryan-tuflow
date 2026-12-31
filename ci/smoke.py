@@ -20,7 +20,13 @@ class Recipe(TypedDict):
 # Run only this project's reviewed examples from the isolated candidate wheel.
 catalogue_path = files("ryan_tuflow").joinpath("capabilities.json")
 recipes = cast("list[Recipe]", json.loads(catalogue_path.read_text(encoding="utf-8")))
-expected = {"tuflow.parse_run", "tuflow.read_pomm_peak", "tuflow.review_peak_population"}
+expected = {
+    "tuflow.parse_run",
+    "tuflow.read_pomm_peak",
+    "tuflow.review_peak_population",
+    "tuflow.result_type",
+    "tuflow.load_result_units",
+}
 if len(recipes) != len(expected) or {recipe["id"] for recipe in recipes} != expected:
     message = "Unexpected installed recipes"
     raise SystemExit(message)
