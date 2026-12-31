@@ -27,8 +27,8 @@
   },
   {
     "id": "tuflow.read_pomm_peak",
-    "module": "ryan_tuflow.tuflow",
-    "function": "load_results",
+    "module": "ryan_tuflow.processors.tuflow",
+    "function": "POMMProcessor",
     "title": "Read signed and absolute peak discharge from TUFLOW POMM results",
     "keywords": [
       "TUFLOW POMM peak discharge",
@@ -38,9 +38,7 @@
       "POMM extrema"
     ],
     "inputs": {
-      "paths": "Local directories containing TUFLOW POMM CSVs for processing.",
-      "data_types": "Pass ['POMM'] to select the registered POMM format.",
-      "locations": "Optional report-location filters. The source reader still validates the input."
+      "file_path": "Local TUFLOW plot output maximums CSV with the registered _POMM.csv suffix."
     },
     "result": {
       "SignedAbsMax": "Signed extremum with the largest magnitude, in source measurement units. Expected SI schema for Flow is m³/s.",
@@ -49,7 +47,7 @@
       "provenance": "Each processor retains its source path and distinguishes expected schema units from any source declarations."
     },
     "limits": "Consumes saved extrema. Verify quantity, source units, sign convention and simulation completion before use. An extrema table cannot establish coincident values at another location.",
-    "example": "from pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom ryan_tuflow.tuflow import load_results\n\nrun = \"Demo_01p_0060m_TP01\"\nwith TemporaryDirectory() as directory:\n    root = Path(directory)\n    source = root / f\"{run}_POMM.csv\"\n    source.write_text(\n        f\"{run},Location,Flow\\n\"\n        \",Time,Outlet\\n\"\n        \",Maximum (Extracted from Time Series),2\\n\"\n        \",Time of Maximum,0.25\\n\"\n        \",Minimum (Extracted From Time Series),-6\\n\"\n        \",Time of Minimum,0.75\\n\",\n        encoding=\"utf-8\",\n    )\n    (processor,) = load_results([root], [\"POMM\"]).processors\n    assert processor.resolved_file_path == source.resolve()\n    assert processor.expected_unit(\"Max\", measurement=\"Flow\") == \"m³/s\"\n    assert processor.source_measurement_units == {}\n    row = processor.df.iloc[0]\n    assert row[\"Location\"] == \"Outlet\"\n    assert row[\"SignedAbsMax\"] == -6.0\n    assert row[\"AbsMax\"] == 6.0\n    assert row[\"Tmin\"] == 0.75\n    print(\"Signed peak -6 m³/s, magnitude 6 m³/s at 0.75 model h (synthetic SI).\")\n",
+    "example": "from pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom ryan_tuflow.processors.tuflow import POMMProcessor\n\nrun = \"Demo_01p_0060m_TP01\"\nwith TemporaryDirectory() as directory:\n    root = Path(directory)\n    source = root / f\"{run}_POMM.csv\"\n    source.write_text(\n        f\"{run},Location,Flow\\n\"\n        \",Time,Outlet\\n\"\n        \",Maximum (Extracted from Time Series),2\\n\"\n        \",Time of Maximum,0.25\\n\"\n        \",Minimum (Extracted From Time Series),-6\\n\"\n        \",Time of Minimum,0.75\\n\",\n        encoding=\"utf-8\",\n    )\n    processor = POMMProcessor(file_path=source)\n    processor.process()\n    assert processor.processed\n    assert processor.resolved_file_path.samefile(source)\n    assert processor.expected_unit(\"Max\", measurement=\"Flow\") == \"m³/s\"\n    assert processor.source_measurement_units == {}\n    row = processor.df.iloc[0]\n    assert row[\"Location\"] == \"Outlet\"\n    assert row[\"SignedAbsMax\"] == -6.0\n    assert row[\"AbsMax\"] == 6.0\n    assert row[\"Tmin\"] == 0.75\n    print(\"Signed peak -6 m³/s, magnitude 6 m³/s at 0.75 model h (synthetic SI).\")\n",
     "expected": "Signed peak -6 m³/s, magnitude 6 m³/s at 0.75 model h for the synthetic SI input. The undeclared source unit remains unknown. The registry supplies the expected SI unit.",
     "requires": [],
     "native": false,
