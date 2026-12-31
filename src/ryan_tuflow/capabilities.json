@@ -74,7 +74,8 @@
       "stale output",
       "TUFLOW retry",
       "peak review",
-      "completion evidence"
+      "completion evidence",
+      "failed-run handling"
     ],
     "inputs": {
       "plan": "PopulationPlan specifying an independent required run/location/quantity schedule, complete ordered launch history, TLF log paths, exit codes and original result receipts.",
