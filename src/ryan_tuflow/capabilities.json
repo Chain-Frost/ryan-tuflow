@@ -87,6 +87,16 @@
     "requires": [],
     "native": false,
     "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "TUFLOW Classic/HPC User Manual 2026.3 section 15.3.3 defines the saved POMM extrema and their times. Ryan TUFLOW selects the valid extremum with greatest magnitude, retains its sign and exposes separate source and expected units. Expected SI units are m³/s for Flow and model hours for the supplied occurrence times. This table cannot establish coincidence across locations or verify model completion.",
+        "references": [
+          "https://docs.tuflow.com/classic-hpc/manual/2026.3/13-Viewing-and-PostProcessing.html",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/processors/tuflow/other_processors/POMMProcessor.py#L33-L50",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_results_validation_and_datatypes.json#L2-L44",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/docs/PROCESSORS.md#follow-source-evidence-after-selection"
+        ]
+      },
       "numerical_regression": {
         "status": "supported",
         "scope": "Synthetic saved extrema preserve a reverse-flow sign and time. The installed regression also checks valid zero and unusable extrema.",
