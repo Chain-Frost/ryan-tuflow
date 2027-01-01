@@ -11,19 +11,54 @@
       "AEP"
     ],
     "inputs": {
-      "path": "Result path with event, duration and pattern tokens. No file access."
+      "path": "String or Path whose basename carries the run tokens. The result file can be absent. Suffix recognition uses the packaged result registry."
     },
     "result": {
-      "data_type": "Result code",
-      "aep": "Event label",
-      "duration": "Duration token (m denotes minutes)",
-      "tp": "Temporal pattern token"
+      "data_type": "Registered result code or None for an unrecognized suffix.",
+      "aep": "Event label or None when absent.",
+      "duration": "Duration token or None when absent. In a recognized duration token, m denotes minutes.",
+      "tp": "Temporal pattern token or None when absent."
     },
-    "limits": "Check naming conventions before interpreting labels as physical quantities.",
-    "example": "from pathlib import Path\n\nfrom ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser\n\nrun = TuflowStringParser(Path(\"M11_01p_00120m_TP01_1d_Q.csv\"))\nprint(run.data_type, run.aep, run.duration, run.tp)\nassert f\"{run.data_type} {run.aep} {run.duration} {run.tp}\" == \"Q 01p 00120m TP01\"\n",
-    "expected": "Q 01p 00120m TP01",
+    "limits": "The parser reads filename labels. Confirm the model naming convention before interpreting event probability or duration. A missing or invalid registry is a configuration error.",
+    "example": "from pathlib import Path\nfrom tempfile import TemporaryDirectory\n\nfrom ryan_tuflow.classes.tuflow_string_classes import TuflowStringParser\n\nwith TemporaryDirectory() as directory:\n    root = Path(directory) / \"ignore_05p_00300m_TP99\"\n    path = root / \"M11+01p+00120m+TP01_1D_Q.CSV\"\n    assert not path.exists()\n    run = TuflowStringParser(path)\n    unknown = TuflowStringParser(str(root / \"notes.txt\"))\n\nprint(run.data_type, run.aep, run.duration, run.tp)\nassert f\"{run.data_type} {run.aep} {run.duration} {run.tp}\" == \"Q 01p 00120m TP01\"\nassert (unknown.data_type, unknown.aep, unknown.duration, unknown.tp) == (None, None, None, None)\n",
+    "expected": "Q 01p 00120m TP01 from the basename and configured suffix. An unrecognized basename without run tokens returns None for each label.",
     "requires": [],
-    "native": false
+    "native": false,
+    "qualification": {
+      "source_reference": {
+        "status": "supported",
+        "scope": "The owning parser contract covers basename extraction, configured suffix matching, delimiters and token grammar. Registry loader tests cover missing and malformed configuration files.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/docs/PROCESSORS.md#register-the-format",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L69-L113",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L205-L258",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/tests/classes/test_suffixes_and_dtypes_coverage.py#L28-L39"
+        ]
+      },
+      "numerical_regression": {
+        "status": "not_applicable",
+        "scope": "The example verifies filename metadata labels and result-code lookup. The token carrying minutes is returned as a run label.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L69-L113"
+        ]
+      },
+      "independent_comparison": {
+        "status": "not_applicable",
+        "scope": "The project parser and configured suffix registry define the filename-label contract for this example.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/docs/PROCESSORS.md#register-the-format",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L69-L113"
+        ]
+      },
+      "native_comparison": {
+        "status": "not_applicable",
+        "scope": "Only the basename and suffix registry are used. The example requires neither result contents nor a TUFLOW executable.",
+        "references": [
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L97-L113",
+          "https://github.com/Chain-Frost/ryan-tuflow/blob/01c5b9d7baccfbcc73d3859d05d67bc027b54fe6/src/ryan_tuflow/classes/tuflow_string_classes.py#L218-L258"
+        ]
+      }
+    }
   },
   {
     "id": "tuflow.read_pomm_peak",
